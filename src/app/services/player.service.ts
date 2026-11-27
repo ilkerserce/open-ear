@@ -115,7 +115,10 @@ export class PlayerService {
     const samplesPaths = samples[instrumentName];
     for (const nodeName in samplesPaths) {
       sampleMap[nodeName] = await new Promise((resolve, reject) => {
-        getFileArrayBuffer(`${location.origin}/${samplesPaths[nodeName]}`).then(
+        // <base href> göre çözülür; uygulama /open-ear/ gibi bir alt adreste de çalışır.
+        getFileArrayBuffer(
+          new URL(samplesPaths[nodeName], document.baseURI).href,
+        ).then(
           (arrayBuffer) => {
             audioCtx.decodeAudioData(arrayBuffer, resolve, reject);
           },
