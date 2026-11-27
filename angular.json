@@ -54,7 +54,12 @@
                 "output": "samples"
               }
             ],
-            "styles": ["src/theme/variables.scss", "src/global.scss"],
+            "styles": [
+              "node_modules/@fontsource/montserrat/400.css",
+              "node_modules/@fontsource/montserrat/700.css",
+              "src/theme/variables.scss",
+              "src/global.scss"
+            ],
             "stylePreprocessorOptions": {
               "includePaths": ["src/style"]
             },

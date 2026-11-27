@@ -21,7 +21,12 @@ export class YouTubePlayerService {
   private _currentlyLoadedVideoId: string | null = null;
   private _onCurrentVideoLoaded: Promise<void> = Promise.resolve();
   private _isPlaying$ = new BehaviorSubject(false);
-  private _youTubePlayer: YouTubePlayer = this._getYouTubePlayer();
+  // Oynatıcı (ve YouTube'un iframe API'si) yalnızca ilk YouTube sorusunda oluşturulur;
+  // diğer alıştırmalarda YouTube'a hiç bağlanılmaz.
+  private _lazyYouTubePlayer: YouTubePlayer | null = null;
+  private get _youTubePlayer(): YouTubePlayer {
+    return (this._lazyYouTubePlayer ??= this._getYouTubePlayer());
+  }
   private _callBackQueue = new PriorityQueue<YouTubeCallbackDescriptor>({
     comparator: (
       a: YouTubeCallbackDescriptor,
