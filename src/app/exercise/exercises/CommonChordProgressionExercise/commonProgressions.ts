@@ -12,15 +12,15 @@ export const commonProgressionDescriptorList: ProgressionDescriptor[] = [
   // Diatonic Major progressions
   {
     romanNumerals: ['I', 'V', 'I'],
-    name: 'Perfect Cadence (Major)',
+    name: 'Tam Kadans (Majör)',
   },
   {
     romanNumerals: ['I', 'IV', 'I'],
-    name: 'Plagal Cadence',
+    name: 'Plagal Kadans',
   },
   {
     romanNumerals: ['I', 'IV', 'V', 'I'],
-    name: 'Classical Cadence',
+    name: 'Klasik Kadans',
   },
   {
     romanNumerals: ['I', 'IV', 'V', 'IV'],
@@ -30,11 +30,11 @@ export const commonProgressionDescriptorList: ProgressionDescriptor[] = [
   },
   {
     romanNumerals: ['I', 'V', 'IV', 'I'],
-    name: 'Blues Cadence',
+    name: 'Blues Kadansı',
   },
   {
     romanNumerals: ['I', 'V', 'vi', 'IV'],
-    name: 'Axis (optimistic)',
+    name: 'Axis (iyimser)',
   },
   {
     romanNumerals: ['IV', 'I', 'V', 'vi'],
@@ -45,27 +45,27 @@ export const commonProgressionDescriptorList: ProgressionDescriptor[] = [
   },
   {
     romanNumerals: ['I', 'vi', 'IV', 'V'],
-    name: 'Doo-Wop / 50s',
+    name: "Doo-Wop / 50'ler",
   },
   {
     romanNumerals: ['IV', 'V', 'I', 'vi'],
-    name: 'Doo-Wop (IV-rotation)',
+    name: "Doo-Wop (IV'ten başlayan)",
   },
   {
     romanNumerals: ['I', 'vi', 'ii', 'V'],
-    name: 'Circle',
+    name: 'Çember',
   },
   {
     romanNumerals: ['I', 'vi', 'iii', 'IV'],
   },
   {
     romanNumerals: ['ii', 'V', 'I'],
-    name: 'Major 2-5-1',
+    name: 'Majör 2-5-1',
     mode: Mode.Ionian,
   },
   {
     romanNumerals: ['I', 'ii', 'V', 'I'],
-    name: 'Major 2-5-1',
+    name: 'Majör 2-5-1',
     mode: Mode.Ionian,
   },
   {
@@ -73,11 +73,11 @@ export const commonProgressionDescriptorList: ProgressionDescriptor[] = [
   },
   {
     romanNumerals: ['IV', 'V', 'iii', 'vi'],
-    name: 'The Royal Road',
+    name: 'Kraliyet Yolu (Royal Road)',
   },
   {
     romanNumerals: ['I', 'V', 'vi', 'iii', 'IV', 'I', 'IV', 'V'],
-    name: 'Pachelbel Canon',
+    name: 'Pachelbel Kanonu',
   },
   // Diatonic Minor (Harmonic / Natural) progressions
   {
@@ -90,17 +90,17 @@ export const commonProgressionDescriptorList: ProgressionDescriptor[] = [
   },
   {
     romanNumerals: ['i', 'iv', 'V', 'i'],
-    name: 'Minor Classical Cadence',
+    name: 'Minör Klasik Kadans',
     mode: Mode.Aeolian,
   },
   {
     romanNumerals: ['i', 'V', 'iv', 'i'],
-    name: 'Minor Blues Cadence',
+    name: 'Minör Blues Kadansı',
     mode: Mode.Aeolian,
   },
   {
     romanNumerals: ['i', 'V', 'iv', 'V', 'i'],
-    name: 'Minor Blues Cadence',
+    name: 'Minör Blues Kadansı',
     mode: Mode.Aeolian,
   },
   {
@@ -114,11 +114,11 @@ export const commonProgressionDescriptorList: ProgressionDescriptor[] = [
   {
     romanNumerals: ['i', 'bVI', 'bIII', 'bVII'],
     mode: Mode.Aeolian,
-    name: 'Axis (Pessimistic)',
+    name: 'Axis (kötümser)',
   },
   {
     romanNumerals: ['i', 'bVII', 'bVI', 'V'],
-    name: 'Andalusian Cadence',
+    name: 'Endülüs Kadansı',
     mode: Mode.Aeolian,
   },
   {
@@ -131,12 +131,12 @@ export const commonProgressionDescriptorList: ProgressionDescriptor[] = [
   },
   {
     romanNumerals: ['iidim', 'V', 'i'],
-    name: 'Minor 2-5-1',
+    name: 'Minör 2-5-1',
     mode: Mode.Aeolian,
   },
   {
     romanNumerals: ['i', 'iidim', 'V', 'i'],
-    name: 'Minor 2-5-1',
+    name: 'Minör 2-5-1',
     mode: Mode.Aeolian,
   },
   {
@@ -152,17 +152,17 @@ export const commonProgressionDescriptorList: ProgressionDescriptor[] = [
   {
     romanNumerals: ['i', 'IV', 'i', 'IV'],
     mode: Mode.Dorian,
-    name: 'Dorian Vamp',
+    name: 'Dor Döngüsü',
   },
   {
     romanNumerals: ['i', 'bIII', 'bVII', 'IV'],
     mode: Mode.Dorian,
-    name: 'Plagal Cascade',
+    name: 'Plagal Zincir',
   },
   // Diatonic Mixolydian
   {
     romanNumerals: ['I', 'bVII', 'IV', 'I'],
-    name: 'Mixolydian Vamp',
+    name: 'Miksolidya Döngüsü',
     mode: Mode.Mixolydian,
   },
   {
@@ -174,15 +174,15 @@ export const commonProgressionDescriptorList: ProgressionDescriptor[] = [
   // Modal interchange
   {
     romanNumerals: ['I', 'IV', 'iv', 'I'],
-    name: 'Minor Plagal Cadence',
+    name: 'Minör Plagal Kadans',
   },
   {
     romanNumerals: ['bVI', 'bVII', 'I'],
-    name: 'Mario Cadence',
+    name: 'Mario Kadansı',
   },
   {
     romanNumerals: ['I', 'bVI', 'V', 'I'],
-    name: 'Secondary triton sub',
+    name: 'İkincil triton ikamesi',
   },
   // secondary dominants
   {

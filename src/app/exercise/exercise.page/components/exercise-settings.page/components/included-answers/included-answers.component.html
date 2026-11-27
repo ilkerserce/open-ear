@@ -6,7 +6,7 @@
       size="small"
       color="dark"
     >
-      {{ areAllAnswersSelected() ? "Deselect all" : "Select all" }}
+      {{ areAllAnswersSelected() ? "Tümünü kaldır" : "Tümünü seç" }}
     </ion-button>
   </span>
 
@@ -22,7 +22,7 @@
   ></app-answers-layout>
 
   @if (hasMultiAnswerButtons()) {
-    <p class="long-press-hint">Long-press a button to see more options</p>
+    <p class="long-press-hint">Daha fazla seçenek görmek için bir düğmeye basılı tut</p>
   }
 
   <ng-template #buttonTemplate let-answerConfig>

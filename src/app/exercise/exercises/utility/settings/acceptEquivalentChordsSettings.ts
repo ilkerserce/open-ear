@@ -11,10 +11,10 @@ export const flexibleChordChoiceSettings: SettingsConfig<AcceptEquivalentChordSe
       {
         key: 'acceptEquivalentChord',
         info:
-          'Accepts simplifies chords when they are harmonically similar, which makes it easier to focus on the core harmonic identity, rather than on subtleties of arrangment. <br>' +
-          'For example, Imaj7 = I, vi7 = vi. However, IV7 ≠ IV because IV7 is functionally different than IV. The "real" answer will still appear.',
+          'Armonik olarak benzer olduklarında akorların sadeleştirilmiş hâllerini de doğru sayar. Böylece düzenlemenin inceliklerine takılmadan akorun temel armonik kimliğine odaklanabilirsin. <br>' +
+          `Örneğin Imaj7 = I, vi7 = vi. Ancak IV7 ≠ IV, çünkü IV7'nin akor fonksiyonu IV'ten farklıdır. "Gerçek" cevap yine de gösterilir.`,
         descriptor: {
-          label: 'Accept Equivalent Chords',
+          label: 'Eşdeğer akorları kabul et',
           controlType: 'checkbox',
         },
       },

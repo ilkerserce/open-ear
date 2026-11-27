@@ -44,7 +44,7 @@ export class ExercisePageDebugger extends BaseComponentDebugger<ExercisePage> {
   }
 
   getNextButton(): HTMLElement {
-    return TestingUtility.getButtonByText('Next');
+    return TestingUtility.getButtonByText('Sonraki');
   }
 
   getStats(): {
@@ -59,7 +59,7 @@ export class ExercisePageDebugger extends BaseComponentDebugger<ExercisePage> {
       throw new Error(`Could not find stats element`);
     }
     const match: RegExpMatchArray | null = text.match(
-      /Correct answers: ([0-9]+)\/([0-9]+) \(([0-9\.]+)\%\)/,
+      /Doğru cevaplar: ([0-9]+)\/([0-9]+) \(%([0-9.,]+)\)/,
     );
     if (!match) {
       throw new Error(
@@ -70,7 +70,7 @@ export class ExercisePageDebugger extends BaseComponentDebugger<ExercisePage> {
     return {
       correctAnswers: +match[1],
       totalAnswers: +match[2],
-      percentage: +match[3],
+      percentage: +match[3].replace(',', '.'),
     };
   }
   //#endregion
@@ -87,7 +87,7 @@ export class ExercisePageDebugger extends BaseComponentDebugger<ExercisePage> {
   }
 
   clickOnRepeat(): void {
-    TestingUtility.getButtonByText('repeat').click();
+    TestingUtility.getButtonByText('tekrarla').click();
     this.fixture.detectChanges();
   }
 

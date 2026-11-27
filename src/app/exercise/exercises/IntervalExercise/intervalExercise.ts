@@ -30,14 +30,14 @@ import { IntervalExerciseExplanationComponent } from './interval-exercise-explan
 @Component({
   selector: 'app-interval-exercise-alert',
   template: `
-    Many studies have shown that <b>interval training is ineffective</b> in
-    developing aural skills in music. <br /><br />
-    If you're just starting out, it is recommended to start with the
-    <b>Scale Degrees exercise</b>. <br /><br />
-    Intervals are more suitable for advanced students, for navigating complex
-    tonal passages or atonal music.
+    Pek çok araştırma, müzikte işitme becerilerini geliştirmede
+    <b>aralık çalışmasının etkisiz olduğunu</b> göstermiştir. <br /><br />
+    Yeni başlıyorsan <b>Dizi Dereceleri alıştırmasıyla</b> başlaman önerilir.
+    <br /><br />
+    Aralıklar daha çok ileri düzey öğrencilere uygundur; karmaşık tonal
+    pasajlarda ya da atonal müzikte yolunu bulmana yardımcı olur.
     <ion-button [fill]="'clear'" (click)="modal.dismiss()" expand="block"
-      >I Understand</ion-button
+      >Anladım</ion-button
     >
   `,
   standalone: true,
@@ -131,6 +131,21 @@ export const intervalDescriptorList: DeepReadonly<IntervalDescriptor[]> = [
   },
 ];
 
+export const intervalNameToDisplayLabel: Record<IntervalName, string> = {
+  'Minor 2nd': "Küçük 2'li",
+  'Major 2nd': "Büyük 2'li",
+  'Minor 3rd': "Küçük 3'lü",
+  'Major 3rd': "Büyük 3'lü",
+  'Perfect 4th': "Tam 4'lü",
+  'Aug 4th': "Artık 4'lü",
+  'Perfect 5th': "Tam 5'li",
+  'Minor 6th': "Küçük 6'lı",
+  'Major 6th': "Büyük 6'lı",
+  'Minor 7th': "Küçük 7'li",
+  'Major 7th': "Büyük 7'li",
+  Octave: 'Oktav',
+};
+
 const intervalNameToIntervalDescriptor: Record<
   IntervalName,
   IntervalDescriptor
@@ -151,6 +166,7 @@ const allAnswersList: AnswerList<IntervalName> = {
     row.map((interval: IntervalName) => {
       return {
         answer: interval,
+        displayLabel: intervalNameToDisplayLabel[interval],
       };
     }),
   ),
@@ -158,7 +174,7 @@ const allAnswersList: AnswerList<IntervalName> = {
 const range = new NotesRange('C3', 'E5');
 
 const includedAnswers = useIncludedAnswers({
-  name: 'Intervals',
+  name: 'Aralıklar',
   fullAnswerList: allAnswersList,
 });
 
@@ -169,8 +185,8 @@ export const intervalExercise: Exercise<
   IntervalExerciseSettings
 > = {
   id: 'interval',
-  name: 'Intervals',
-  summary: 'Identify intervals chromatically (no key)',
+  name: 'Aralıklar',
+  summary: 'Aralıkları ton bağlamı olmadan, kromatik olarak tanı',
   explanation: IntervalExerciseExplanationComponent,
   alert: IntervalExerciseAlertComponent,
   settingsConfig: {
@@ -184,17 +200,17 @@ export const intervalExercise: Exercise<
       includedAnswers.settingDescriptor,
       {
         key: 'intervalType',
-        info: 'Whether two notes are played sequentially or simultaneously.',
+        info: 'İki notanın art arda mı yoksa aynı anda mı çalınacağını belirler.',
         descriptor: {
-          label: 'Interval Type',
+          label: 'Aralık türü',
           controlType: 'select',
           options: [
             {
-              label: 'Melodic',
+              label: 'Melodik',
               value: 'melodic',
             },
             {
-              label: 'Harmonic',
+              label: 'Armonik',
               value: 'harmonic',
             },
           ],
@@ -202,21 +218,21 @@ export const intervalExercise: Exercise<
       },
       {
         key: 'intervalDirection',
-        info: 'Whether the interval is played ascending or descending. Default is for a random choice of either to be picked.',
+        info: 'Aralığın çıkıcı mı yoksa inici mi çalınacağını belirler. Varsayılan olarak ikisinden biri rastgele seçilir.',
         descriptor: {
-          label: 'Interval Direction',
+          label: 'Aralık yönü',
           controlType: 'select',
           options: [
             {
-              label: 'Random',
+              label: 'Rastgele',
               value: 'random',
             },
             {
-              label: 'Ascending',
+              label: 'Çıkıcı',
               value: 'ascending',
             },
             {
-              label: 'Descending',
+              label: 'İnici',
               value: 'descending',
             },
           ],
@@ -276,8 +292,8 @@ export const intervalExercise: Exercise<
           },
         ],
         info: {
-          beforeCorrectAnswer: `Notes played: ${startNoteName} - ?`,
-          afterCorrectAnswer: `Notes played: ${startNoteName} - ${endNoteName}`,
+          beforeCorrectAnswer: `Çalınan notalar: ${startNoteName} - ?`,
+          afterCorrectAnswer: `Çalınan notalar: ${startNoteName} - ${endNoteName}`,
         },
       };
     }

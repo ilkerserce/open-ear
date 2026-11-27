@@ -12,221 +12,221 @@ export type ReleaseNotes = {
 export const releaseNotes: ReleaseNotes = [
   {
     version: '1.1.3',
-    notes: 'Cadence is always played in 120BPM regardless of BPM settings',
+    notes: 'Kadans, tempo ayarından bağımsız olarak her zaman 120 BPM ile çalınır',
   },
   {
     version: '1.1.3',
     notes:
-      'Support multiple notes for Note in Key exercise (can be set up via "Number of notes" in the exercise settings)',
+      '"Dizi Dereceleri" alıştırmasında birden fazla nota desteği (alıştırma ayarlarındaki "Nota sayısı" seçeneğinden ayarlanabilir)',
   },
   {
     version: '1.1.3',
     notes:
-      'Add the option to disable resolution in tonal exercise (Notes and Chords in Key)',
+      'Tonal alıştırmalarda (Dizi Dereceleri ve Akor Fonksiyonları) çözülmeyi kapatma seçeneği eklendi',
   },
   {
     version: '1.1.4',
-    notes: 'Add the option move immediately to next question after answering',
+    notes: 'Cevapladıktan hemen sonra sonraki soruya geçme seçeneği eklendi',
   },
   {
     version: '1.1.5',
     notes:
-      'Add "Common Chord Progressions" Exercise. Try this to identify on the most popular and used progression.',
+      '"Yaygın Akor Dizileri" alıştırması eklendi. En popüler ve en sık kullanılan akor dizilerini tanımak için bunu dene.',
   },
   {
     version: '1.1.6',
-    notes: 'Fix bug where right answers were not highlighted correctly',
+    notes: 'Doğru cevapların düzgün vurgulanmadığı hata giderildi',
   },
   {
     version: '1.2.1',
     notes:
-      'Support the minor mode for note in key exercise. Note you have to manually select relevant notes and cadence type (for now)',
+      '"Dizi Dereceleri" alıştırmasında minör mod desteği. Şimdilik ilgili notaları ve kadans türünü elle seçmen gerekiyor.',
   },
   {
     version: '1.2.2',
     notes:
-      'New "Notes with Chords" exercise. Practice it to memorize the sound of the same scale degrees above different chords.',
+      'Yeni "Akorlarla Dizi Dereceleri" alıştırması. Aynı derecelerin farklı akorların üzerinde nasıl duyulduğunu ezberlemek için bununla çalış.',
   },
   {
     version: '1.2.3',
     notes:
-      'Click other answers to listen to what they sound like after correct answer received',
+      'Doğru cevabı verdikten sonra diğer cevaplara dokunarak nasıl duyulduklarını dinleyebilirsin',
   },
   {
     version: '1.2.4',
     notes:
-      'Settings for included answers have a more friendly layout that matches the answers in practice view',
+      'Dahil edilen cevapların ayarları artık alıştırma ekranındaki cevaplarla uyumlu, daha kullanışlı bir düzende',
   },
   {
     version: '1.2.5',
     notes:
-      'Support all modes and non-diatonic chords for Chord Functions Exercise. Note you have to manually select relevant chords and cadence type for the scale you want to practice in (for now)',
+      '"Akor Fonksiyonları" alıştırmasında tüm modlar ve diyatonik olmayan akorlar destekleniyor. Şimdilik çalışmak istediğin dizi için ilgili akorları ve kadans türünü elle seçmen gerekiyor.',
   },
   {
     version: '1.2.6',
-    notes: `<b>OpenEar now accepts donations!</b> <a href="https://www.paypal.com/donate/?hosted_button_id=2WH25GBMCJTJS">Click here</a> to donate. Any sum is appreciated!`,
+    notes: `<b>OpenEar artık bağış kabul ediyor!</b> Bağış yapmak için <a href="https://www.paypal.com/donate/?hosted_button_id=2WH25GBMCJTJS">buraya tıkla</a>. Her miktar için teşekkürler!`,
   },
   {
     version: '1.2.7',
-    notes: `With "Chord Progression in Real Songs" Exercise, you can listen to real songs streaming from YouTube and try to identify their chord progressions.`,
+    notes: `"Gerçek Şarkılarda Akor Dizileri" alıştırmasıyla YouTube'dan gerçek şarkılar dinleyip akor dizilerini bulmaya çalışabilirsin.`,
   },
   {
     version: '1.2.7',
-    notes: `"Reveal answer after first mistake" option - when checked, correct answer will be revealed after first mistake, so you don't have a "second chance" to find the right answer.`,
+    notes: `"İlk hatada cevabı göster" seçeneği: Açıkken ilk hatadan sonra doğru cevap gösterilir, yani doğru cevabı bulmak için "ikinci bir şansın" olmaz.`,
   },
   {
     version: '1.2.9',
     notes:
-      'Improve performance for "Chord progressions in real songs" (Android only)',
+      '"Gerçek Şarkılarda Akor Dizileri" alıştırmasında performans iyileştirmesi (yalnızca Android)',
   },
   {
     version: '1.2.10',
-    notes: 'Enable a selection of range for "Scale Degree" exercise.',
+    notes: '"Dizi Dereceleri" alıştırmasında ses genişliği seçilebiliyor.',
   },
   {
     version: '1.2.11',
-    notes: 'Add the options to reset statistics',
+    notes: 'İstatistikleri sıfırlama seçeneği eklendi',
   },
   {
     version: '1.2.12',
     notes:
-      'Use numeric display instead of Moveable-Do for scale degrees exercise',
+      '"Dizi Dereceleri" alıştırmasında hareketli do (Movable-Do) yerine sayısal gösterim kullanılıyor',
   },
   {
     version: '1.2.14',
-    notes: 'Add more chord degrees options',
+    notes: 'Daha fazla akor derecesi seçeneği eklendi',
   },
   {
     version: '1.3.1',
     notes:
-      'Bass voice mode for Notes with Chord: Use it to learn how different bass notes sounds like under different chords. (essentially creating inversions or interesting suspensions)',
+      '"Akorlarla Dizi Dereceleri" için bas sesi modu: Farklı bas notalarının farklı akorların altında nasıl duyulduğunu öğrenmek için kullan (aslında çevrimler ya da ilginç geciktirmeler oluşturur).',
   },
   {
     version: '1.3.1',
     notes:
-      'Enable selection of chords in "Chord Progressions in Real Songs" exercise. (Android only)',
+      '"Gerçek Şarkılarda Akor Dizileri" alıştırmasında akor seçimi yapılabiliyor (yalnızca Android).',
   },
   {
     version: '1.4.1',
     notes:
-      '"Analyze by relative major tonic" option in Common Chord Progressions exercise. Use this to analyze roman numerals in relative major no matter what\'s the progression "real" mode.',
+      '"Yaygın Akor Dizileri" alıştırmasına "İlgili majörün toniğine göre analiz et" seçeneği eklendi. Akor dizisinin "gerçek" modu ne olursa olsun Romen rakamlarını ilgili (relatif) majöre göre analiz etmek için bunu kullan.',
   },
   {
     version: '1.4.5',
     notes:
-      '"Answer question automatically" - Use this together with "resolution" and "move automatically to next question" to create a "listening mode" where questions and resolutions will be played consecutively and help train your musical memory.',
+      '"Soruyu otomatik cevapla": Bunu "Çözülmeyi çal" ve "Sonraki soruyu otomatik çal" seçenekleriyle birlikte kullanarak soruların ve çözülmelerin art arda çalındığı bir "dinleme modu" oluşturabilir, müzikal hafızanı geliştirebilirsin.',
   },
   {
     version: '1.5.1',
     notes:
-      'Adding more chords to Chord Types exercise (Currently supports 18 chord types)',
+      '"Akor Türleri" alıştırmasına yeni akorlar eklendi (şu anda 18 akor türü destekleniyor)',
   },
   {
     version: '1.5.6',
     notes:
-      'Enabled randomizing the key every X questions. Relevant for all tonal-based questions.',
+      'Tonu her X soruda bir rastgele değiştirme seçeneği eklendi. Tona dayalı tüm alıştırmalarda geçerlidir.',
   },
   {
     version: '1.5.7',
     notes:
-      'Enable a selection of arpeggio direction for "Triad Inversion" exercise',
+      '"Üç Sesli Akor Çevrimleri" alıştırmasında arpej yönü seçilebiliyor',
   },
   {
     version: '1.5.8',
-    notes: 'Support multiple simultaneous voices for "Scale Degrees" exercise',
+    notes: '"Dizi Dereceleri" alıştırmasında aynı anda birden fazla ses desteği',
   },
   {
     version: '1.5.10',
-    notes: 'Relative minor cadence',
+    notes: 'İlgili minör kadansı',
   },
   {
     version: '1.5.11',
-    notes: 'Support tonic drone for tonal exercises',
+    notes: 'Tonal alıştırmalarda tonik için sabit ses (drone) desteği',
   },
   {
     version: '1.5.12',
     notes:
-      'Support for harmonic intervals in interval excercise. Can switch betwen melodic or harmonic in the configuration of the interval excercise.',
+      '"Aralıklar" alıştırmasında armonik aralık desteği. Alıştırmanın ayarlarından melodik ve armonik arasında geçiş yapabilirsin.',
   },
   {
     version: '1.5.14',
-    notes: 'Support more instrument sounds in all exercises',
+    notes: 'Tüm alıştırmalarda daha fazla enstrüman sesi',
   },
   {
     version: '1.6.0',
     notes:
-      'Multiple chord types in Chord Functions exercise. Long press on a chord in the settings to see more options.',
+      '"Akor Fonksiyonları" alıştırmasında birden fazla akor türü. Daha fazla seçenek görmek için ayarlarda bir akora basılı tut.',
   },
   {
     version: '1.6.0',
     notes:
-      'Support for analyzing chord progressions in real songs in the relative major mode, turned out by default. (Android only at the moment)',
+      'Gerçek şarkılardaki akor dizilerini ilgili (relatif) majöre göre analiz etme desteği, varsayılan olarak açık (şimdilik yalnızca Android).',
   },
   {
     version: '1.6.1',
-    notes: 'Practice "Notes With Chords" with 7th chords',
+    notes: `"Akorlarla Dizi Dereceleri" alıştırmasını 7'li akorlarla çalış`,
   },
   {
     version: '1.8.0',
     notes:
-      'Support Chord Inversions (aka Slash Chords) in Chord Functions. Note the special notation used in this app: "I/3" in C major is C/E (equivalent to I6 in classical analysis) while I6 in C major is C6 (equivalent to I65 in classical analysis). See exercise explanation for more details. To use it - long press a chord option in the setting, and then long press one of the extension options to see inversions options.',
+      '"Akor Fonksiyonları" alıştırmasında akor çevrimleri (slash akorlar) desteği. Bu uygulamadaki özel gösterime dikkat: C majörde "I/3", C/E anlamına gelir (klasik analizdeki I6 ile aynı); C majörde I6 ise C6 anlamına gelir (klasik analizdeki I65 ile aynı). Ayrıntılar için alıştırma açıklamasına bak. Kullanmak için ayarlarda bir akor seçeneğine basılı tut, ardından çevrim seçeneklerini görmek için genişletme seçeneklerinden birine basılı tut.',
   },
   {
     version: '1.8.1',
     notes:
-      'In Chords in Real Songs, Mixolydian progressions will now be analyzed in the mixolydian tonic by default. This can be customized so every mode is analyzed in the relative major.',
+      '"Gerçek Şarkılarda Akor Dizileri" alıştırmasında Miksolidya akor dizileri artık varsayılan olarak Miksolidya toniğine göre analiz ediliyor. İstersen her modun ilgili (relatif) majöre göre analiz edilmesini sağlayabilirsin.',
   },
   {
     version: '1.8.4',
     notes:
-      'Chord functions progressions will attempt to put chords in sensible musical context, when using un-diatonic notes or inversions.',
+      '"Akor Fonksiyonları" alıştırmasındaki akor dizileri, diyatonik olmayan notalar veya çevrimler kullanıldığında akorları anlamlı bir müzikal bağlama yerleştirmeye çalışır.',
   },
   {
     version: '1.9.0',
     notes:
-      'Option for "Simplify Extensions" in Chords in Real Songs (Android only) is now available (and turned on by default)',
+      '"Gerçek Şarkılarda Akor Dizileri" alıştırmasında (yalnızca Android) "Genişletmeleri sadeleştir" seçeneği artık kullanılabilir (varsayılan olarak açık).',
   },
   {
     version: '1.9.0',
     notes:
-      'Nested answers in chord progression exercise have been significantly changed. To select inner answers, hold the main answer and slide outwards to the required answer.',
+      'Akor dizisi alıştırmasındaki iç içe cevaplar büyük ölçüde değişti. İç cevapları seçmek için ana cevaba basılı tut ve parmağını istediğin cevaba doğru kaydır.',
   },
   {
     version: '1.9.1',
-    notes: '(iOS) fix overlapping buttons layout',
+    notes: '(iOS) Üst üste binen düğmeler düzeltildi',
   },
   {
     version: '1.9.1',
-    notes: '(Android) Simplify dominant #5 chords in chords in real songs',
+    notes: '(Android) "Gerçek Şarkılarda Akor Dizileri" alıştırmasında dominant #5 akorları sadeleştirildi',
   },
   {
     version: '1.9.2',
     notes:
-      'Chords in real songs (Android only) will now by default accept harmonically equivalent chords (e.g. V7 = V). This replaces the previous "simplify extensions" setting.',
+      '"Gerçek Şarkılarda Akor Dizileri" (yalnızca Android) artık varsayılan olarak armonik açıdan eşdeğer akorları kabul ediyor (ör. V7 = V). Bu, önceki "Genişletmeleri sadeleştir" ayarının yerini alıyor.',
   },
   {
     version: '1.10.0',
     notes:
-      'OpenEar now collects anonymous data for research about ear training. See more info in https://github.com/ShacharHarshuv/open-ear/blob/master/PRIVACY_POLICY.md',
+      'OpenEar artık kulak eğitimi araştırmaları için anonim veri topluyor. Ayrıntılar: https://github.com/ShacharHarshuv/open-ear/blob/master/PRIVACY_POLICY.md',
   },
   {
     version: '1.11.0',
     notes:
-      'Select melodic intervals for "Scale Degrees" exercise. Must have at least 2 notes to enable this setting.',
+      '"Dizi Dereceleri" alıştırmasında melodik aralıklar seçilebiliyor. Bu ayar için nota sayısı en az 2 olmalı.',
   },
   {
     version: '1.11.0',
     notes:
-      'Randomize rhythm for "Scale Degrees" exercise. Must have at least 2 notes to enable this setting.',
+      '"Dizi Dereceleri" alıştırmasında rastgele ritim seçeneği. Bu ayar için nota sayısı en az 2 olmalı.',
   },
   {
     version: '1.12.0',
     notes:
-      'Support "Modal Analysis" options for Common Chords Progressions and Chords in Real Songs (latter is Android only). This replaces previous "Analyze By" settings',
+      '"Yaygın Akor Dizileri" ve "Gerçek Şarkılarda Akor Dizileri" (ikincisi yalnızca Android) alıştırmalarında "Modal analiz" seçenekleri. Bu, önceki "Analiz yöntemi" ayarlarının yerini alıyor.',
   },
   {
     version: '1.12.1',
     notes:
-      'Fix bug where chords played on click after answered were in the wrong key',
+      'Cevapladıktan sonra dokunulduğunda çalınan akorların yanlış tonda çalınması hatası giderildi',
   },
 ];

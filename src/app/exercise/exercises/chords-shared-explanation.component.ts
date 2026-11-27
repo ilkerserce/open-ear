@@ -24,93 +24,93 @@ import { RomanNumeralSymbolComponent } from './ChordInKeyExercise/chord-in-key-e
   ],
   template: `
     <app-info-panel>
-      <b>Tip!</b> Every chord has its own sensation of tension/release. The
+      <b>İpucu!</b> Her akorun kendine özgü bir gerilim/çözülme hissi vardır.
       <app-roman-numeral-symbol symbol="I" />
-      chord feels most at rest, while the
+      akoru en dingin hissi verir;
       <app-roman-numeral-symbol symbol="V" />
-      has tension - it "wants" to move.
+      akorunda ise gerilim vardır, bir yere gitmek "ister".
     </app-info-panel>
 
     <p>
-      <b>Note!</b> This app uses a <b>unique notation for slash chords</b>,
-      which is a combination of classical roman numeral analysis and Jazz chord
-      symbols. In that notation
+      <b>Not!</b> Bu uygulama <b>slash (bölü) akorlar için kendine özgü bir
+      gösterim</b> kullanır. Bu gösterim, klasik Romen rakamı analizi ile caz
+      akor sembollerinin birleşimidir. Bu gösterimde
       <app-roman-numeral-symbol symbol="I/3" />
-      in C major is "C/E". See later for details
+      C majörde "C/E" demektir. Ayrıntılar aşağıda.
     </p>
 
     <p>
-      <b>To select more complicated chords</b> in the settings, long press the
-      triad with the bass note that you want, a popover will open, given you
-      options to select many other chords with the same bass note. When doing
-      the exercise, a short click will select the default chord, while long
-      press and slide will enable you to select others.
+      <b>Ayarlarda daha karmaşık akorlar seçmek için</b> istediğin bas notasına
+      sahip üç sesli akora basılı tut. Açılan pencerede aynı bas notasına sahip
+      başka birçok akoru seçebilirsin. Alıştırma sırasında kısa bir dokunuş
+      varsayılan akoru seçer; basılı tutup kaydırarak diğerlerini
+      seçebilirsin.
     </p>
 
     <app-collapsible>
-      <h2>Triads & Roman Numerals</h2>
-      <p>Triadic chords are chords built from 3 notes using thirds.</p>
-      <p>For example, in the key of C major, we can form this chord:</p>
+      <h2>Üç sesli akorlar ve Romen rakamları</h2>
+      <p>Üç sesli akorlar, 3'lü aralıklarla üst üste dizilen 3 notadan oluşur.</p>
+      <p>Örneğin C majör tonunda şu akoru kurabiliriz:</p>
       <app-info-panel><b>C</b> D <b>E</b> F <b>G</b> A B</app-info-panel>
       <p>
-        Because it is built starting from the first degree (Tonic note)
+        Birinci dereceden (tonik notadan) başlayarak kurulduğu için
         <b
-          >it is called the
+          >bu akora
           <app-roman-numeral-symbol symbol="I" />
-          (one) chord</b
-        >. The
+          (bir) akoru denir</b
+        >.
         <app-roman-numeral-symbol symbol="I" />
-        chord is most "at rest", and holds no tension.
+        akoru en "dinlenmiş" akordur ve hiç gerilim taşımaz.
       </p>
       <ion-button [color]="'light'" [appPlayOnClick]="cadenceAndIChord">
-        Cadence + &nbsp;<app-roman-numeral-symbol symbol="I" />&nbsp; chord
+        Kadans + &nbsp;<app-roman-numeral-symbol symbol="I" />&nbsp; akoru
       </ion-button>
       <p>
-        We can also build a triad from the 5th degree to form a 'V' (five)
-        chord. Notice how this chord holds tension, and wants to resolve to the
-        tonic.
+        5. dereceden de bir üç sesli akor kurarak 'V' (beş) akorunu elde
+        edebiliriz. Bu akorun nasıl gerilim taşıdığına ve toniğe çözülmek
+        istediğine dikkat et.
       </p>
       <ion-button [color]="'light'" [appPlayOnClick]="cadenceAndVChord">
-        Cadence + &nbsp;<app-roman-numeral-symbol symbol="V" />&nbsp; chord
+        Kadans + &nbsp;<app-roman-numeral-symbol symbol="V" />&nbsp; akoru
       </ion-button>
       <p>
-        Because the chord sensation is dependant on the key, we use Roman
-        numerals to indicate chords numbers in an arbitrary key.
+        Akorun verdiği his tona bağlı olduğundan, akorları herhangi bir tondaki
+        derecelerine göre Romen rakamlarıyla gösteririz.
       </p>
       <p>
-        Note that we use lower-case to indicate the minor chords (
+        Minör akorları küçük harfle (
         <app-roman-numeral-symbol symbol="ii" />
         ,
         <app-roman-numeral-symbol symbol="iii" />
-        and
+        ve
         <app-roman-numeral-symbol symbol="vi" />
-        ), and dim to indicate diminished chords (
+        ), eksik akorları ise dim ile (
         <app-roman-numeral-symbol symbol="viidim" />
-        )
+        ) gösterdiğimize dikkat et.
       </p>
 
-      <h2>Extensions and Inversions</h2>
+      <h2>Ek sesler ve çevrimler</h2>
       <p>
-        The roman numeral analysis method was invented mainly with classical
-        music in mind, so it's not very good in conveying more complex chords
-        that can be found in modern music like Jazz. To accommodate for this,
-        this app uses a unique convention for notating extensions and
-        inversions, that is borrowed from jazz.
+        Romen rakamı analizi esas olarak klasik müzik düşünülerek geliştirildi;
+        bu yüzden caz gibi modern müzik türlerinde karşılaşılan daha karmaşık
+        akorları ifade etmekte pek başarılı değildir. Bu eksikliği gidermek için
+        uygulama, ek sesleri ve çevrimleri yazarken cazdan ödünç alınmış kendine
+        özgü bir gösterim kullanır.
       </p>
       <ul>
         <li>
-          Extensions are notated like in Jazz. For example:
+          Ek sesler cazdaki gibi yazılır. Örneğin:
           <app-roman-numeral-symbol symbol="I6" />
-          in C major is C6 (C-E-G-A), NOT C/E (C in first inversion)
+          C majörde C6 (C-E-G-A) demektir; C/E (1. çevrimdeki C) DEĞİL.
         </li>
         <li>
-          Inversions are notated with a slash symbol followed by the scale
-          degree of the bass note. For example:
+          Çevrimler, bölü (/) işaretinin ardından bas notasının derecesi
+          yazılarak gösterilir. Örneğin:
           <app-roman-numeral-symbol symbol="I/3" />
-          in C major is C/E (E-C-E-G with E on the bass).
+          C majörde C/E demektir (basta E olacak şekilde E-C-E-G).
           <app-roman-numeral-symbol symbol="I" />
-          denotes that it's the first chord (C) and /3 denotes the bass has the
-          3rd scale degree (E).
+          bunun birinci akor (C) olduğunu, /3 ise basta 3. derecenin (E)
+          bulunduğunu gösterir.
         </li>
       </ul>
     </app-collapsible>

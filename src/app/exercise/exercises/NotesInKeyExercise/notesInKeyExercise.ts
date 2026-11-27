@@ -74,15 +74,15 @@ const diatonicIntervalCodeToIntervals: Record<
 const diatonicIntervalAnswerList: AnswerList<string> = {
   rows: [
     [
-      { answer: '1', displayLabel: '1<sup>st</sup>' },
-      { answer: '2', displayLabel: '2<sup>nd</sup>' },
-      { answer: '3', displayLabel: '3<sup>rd</sup>' },
-      { answer: '4', displayLabel: '4<sup>th</sup>' },
-      { answer: '4#', displayLabel: 'aug4<sup>th</sup>' },
-      { answer: '5', displayLabel: '5<sup>th</sup>' },
-      { answer: '6', displayLabel: '6<sup>th</sup>' },
-      { answer: '7', displayLabel: '7<sup>th</sup>' },
-      { answer: '8', displayLabel: '8<sup>th</sup>' },
+      { answer: '1', displayLabel: '1.' },
+      { answer: '2', displayLabel: '2.' },
+      { answer: '3', displayLabel: '3.' },
+      { answer: '4', displayLabel: '4.' },
+      { answer: '4#', displayLabel: '♯4' },
+      { answer: '5', displayLabel: '5.' },
+      { answer: '6', displayLabel: '6.' },
+      { answer: '7', displayLabel: '7.' },
+      { answer: '8', displayLabel: '8.' },
     ],
   ],
 };
@@ -118,17 +118,17 @@ function getSolfegeNoteOfNoteInC(note: Note): SolfegeNote {
 const melodicExercise = useMelodicExercise();
 
 const includedAnswers = useIncludedAnswers({
-  name: 'Scale Degrees',
+  name: 'Dereceler',
   fullAnswerList: melodicExercise.answerList,
   defaultExternalSettings: melodicExercise.defaults,
 });
 
-const numberOfSegments = useNumberOfSegments('note');
+const numberOfSegments = useNumberOfSegments('nota');
 
 export const notesInKeyExercise: Exercise<SolfegeNote, NoteInKeySettings> = {
   id: 'noteInKey',
-  name: `Scale Degrees`,
-  summary: `Identify monophonic notes based on their tonal context in a particular key`,
+  name: `Dizi Dereceleri`,
+  summary: `Tek sesli notaları, belirli bir tondaki tonal bağlamlarına göre tanı`,
   explanation: NotesInKeyExplanationComponent,
   settingsConfig: {
     defaults: {
@@ -150,25 +150,25 @@ export const notesInKeyExercise: Exercise<SolfegeNote, NoteInKeySettings> = {
       includedAnswers.settingDescriptor,
       {
         key: 'notesRange',
-        info: 'Choose how high or low the notes will be played',
+        info: 'Notaların ne kadar tiz ya da pes çalınacağını seç',
         descriptor: {
           controlType: 'select',
-          label: 'Range',
+          label: 'Ses bölgesi',
           options: [
             {
-              label: 'High',
+              label: 'Tiz',
               value: 'high',
             },
             {
-              label: 'Middle',
+              label: 'Orta',
               value: 'middle',
             },
             {
-              label: 'Bass',
+              label: 'Bas',
               value: 'bass',
             },
             {
-              label: 'Contra Bass',
+              label: 'Kontrbas',
               value: 'contrabass',
             },
           ],
@@ -179,10 +179,10 @@ export const notesInKeyExercise: Exercise<SolfegeNote, NoteInKeySettings> = {
         show: (settings: NoteInKeySettings) => settings.numberOfSegments > 1,
         key: 'melodicIntervals',
         info:
-          'Choose which intervals can be used melodically (between consecutive notes).\n' +
-          'Note that the intervals are tonal, so 3<sup>rd</sup> can be both a major 3<sup>rd</sup> and a minor 3<sup>rd</sup>.',
+          'Hangi aralıkların melodik olarak (art arda gelen notalar arasında) kullanılabileceğini seç.\n' +
+          "Aralıkların ton içinde düşünüldüğünü unutma; yani 3'lü hem büyük 3'lü hem de küçük 3'lü olabilir.",
         descriptor: {
-          label: 'Melodic Intervals',
+          label: 'Melodik aralıklar',
           controlType: 'included-answers',
           answerList: diatonicIntervalAnswerList,
         },
@@ -190,9 +190,9 @@ export const notesInKeyExercise: Exercise<SolfegeNote, NoteInKeySettings> = {
       {
         show: (settings: NoteInKeySettings) => settings.numberOfSegments > 1,
         key: 'rhythmicValues',
-        info: 'Select the note lengths to use in the generated melody. Lengths would be chosen in random',
+        info: 'Oluşturulan melodide kullanılacak nota sürelerini seç. Süreler rastgele seçilir.',
         descriptor: {
-          label: 'Note Lengths',
+          label: 'Nota süreleri',
           controlType: 'included-answers',
           answerList: {
             rows: [
@@ -210,9 +210,9 @@ export const notesInKeyExercise: Exercise<SolfegeNote, NoteInKeySettings> = {
       },
       {
         key: 'numberOfVoices',
-        info: 'Choose how many notes will be played simultaneously',
+        info: 'Aynı anda kaç nota çalınacağını seç',
         descriptor: {
-          label: 'Number of voices',
+          label: 'Ses sayısı',
           controlType: 'slider',
           min: 1,
           max: 3,
@@ -223,10 +223,10 @@ export const notesInKeyExercise: Exercise<SolfegeNote, NoteInKeySettings> = {
         show: (settings: NoteInKeySettings) => settings.numberOfVoices > 1,
         key: 'harmonicIntervals',
         info:
-          'Choose which intervals can be played harmonically (between voices)\n' +
-          'Note that the intervals are tonal, so 3<sup>rd</sup> can be both a major 3<sup>rd</sup> and a minor 3<sup>rd</sup>.',
+          'Hangi aralıkların armonik olarak (sesler arasında) çalınabileceğini seç.\n' +
+          "Aralıkların ton içinde düşünüldüğünü unutma; yani 3'lü hem büyük 3'lü hem de küçük 3'lü olabilir.",
         descriptor: {
-          label: 'Harmonic Intervals',
+          label: 'Armonik aralıklar',
           controlType: 'included-answers',
           /**
            * Note here it's not really "answers" but we are still using the same component,

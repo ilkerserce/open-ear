@@ -13,7 +13,8 @@ export const useNumberOfSegments = (name: string) => {
       key: 'numberOfSegments',
       descriptor: {
         controlType: 'slider',
-        label: `Number of ${name}`,
+        // name is a singular noun, e.g. 'akor' -> 'Akor sayısı'
+        label: `${name.charAt(0).toLocaleUpperCase('tr-TR')}${name.slice(1)} sayısı`,
         min: 1,
         max: 8,
         step: 1,

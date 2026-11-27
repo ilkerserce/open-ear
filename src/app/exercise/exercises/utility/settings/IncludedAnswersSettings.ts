@@ -42,7 +42,9 @@ export function useIncludedAnswers<
     key: 'includedAnswers',
     descriptor: (settings: ExternalSettings) => ({
       controlType: 'included-answers',
-      label: 'Included ' + (config?.name ?? 'Options'),
+      label:
+        'Dahil edilen ' +
+        (config?.name ?? 'Seçenekler').toLocaleLowerCase('tr-TR'),
       answerList: getFullAnswerList(settings),
     }),
     info: (() => {
@@ -66,8 +68,8 @@ export function useIncludedAnswers<
       })();
 
       return hasNestedAnswers
-        ? 'Short click on an answer will toggle it. If an answer has a small rectangle at the bottom-right, you can long press it to select more options. When doing the exercise, a single click will select the answer displayed, and a long press and slide will enable you to select inner answers.'
-        : 'Click an answer to include/exclude it from the exercise.';
+        ? 'Bir cevaba kısaca tıklayarak onu dahil edebilir ya da çıkarabilirsin. Sağ alt köşesinde küçük bir dikdörtgen olan cevaplara uzun basarak daha fazla seçeneğe ulaşabilirsin. Alıştırma sırasında tek tıklama görünen cevabı seçer; uzun basıp parmağını kaydırarak içteki cevapları seçebilirsin.'
+        : 'Bir cevabı alıştırmaya dahil etmek ya da çıkarmak için ona tıkla.';
     })(),
   };
 

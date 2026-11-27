@@ -1,5 +1,5 @@
 import * as Tone from 'tone';
-import { Exercise, Question } from '../../exercise-logic';
+import { AnswerList, Exercise, Question } from '../../exercise-logic';
 import { randomFromList, toSteadyPart } from '../../utility';
 import { Chord, ChordSymbol, TriadPosition } from '../../utility/music/chords';
 import {
@@ -33,12 +33,23 @@ export type TriadInversionExerciseSettings =
         | 'descendingAndAscending';
     };
 
-const allAnswersList = {
-  rows: triadInversions.map((triadInversion) => [triadInversion]),
+const triadInversionToDisplayLabel: Record<TriadInversionAnswer, string> = {
+  'Root Position': 'Temel durum',
+  '1st Inversion': '1. çevrim',
+  '2nd Inversion': '2. çevrim',
+};
+
+const allAnswersList: AnswerList<TriadInversionAnswer> = {
+  rows: triadInversions.map((triadInversion) => [
+    {
+      answer: triadInversion,
+      displayLabel: triadInversionToDisplayLabel[triadInversion],
+    },
+  ]),
 };
 
 const includedAnswers = useIncludedAnswers({
-  name: 'Inversions',
+  name: 'Çevrimler',
   fullAnswerList: allAnswersList,
 });
 
@@ -52,8 +63,8 @@ export const triadInversionExercise: Exercise<
   TriadInversionExerciseSettings
 > = {
   id: 'triadInversions',
-  name: 'Triad Inversions',
-  summary: 'Find the inversion of a triad in close position',
+  name: 'Üç Sesli Akor Çevrimleri',
+  summary: 'Sık durumdaki üç sesli bir akorun çevrimini bul',
   explanation: TriadInversionExplanationComponent,
   logic: (settings) => {
     return {
@@ -129,11 +140,11 @@ export const triadInversionExercise: Exercise<
       {
         key: 'arpeggiateSpeed',
         info:
-          'When set to a value larger then zero, the chord will be arpeggiated, making it easier to pick up individual notes from it. <br>' +
-          'Starter with a large settings and gradually reducing can be a good way to train your ear to pick up individual notes being played harmonically',
+          'Sıfırdan büyük bir değere ayarlandığında akor arpej olarak çalınır; böylece içindeki notaları tek tek duymak kolaylaşır. <br>' +
+          'Yüksek bir değerle başlayıp yavaş yavaş azaltmak, kulağını aynı anda çalınan notaları tek tek seçmeye alıştırmanın iyi bir yoludur.',
         descriptor: {
           controlType: 'slider',
-          label: 'Arpeggiate Speed',
+          label: 'Arpej hızı',
           min: 0,
           max: 100,
           step: 1,
@@ -143,32 +154,32 @@ export const triadInversionExercise: Exercise<
         key: 'playRootAfterAnswer',
         descriptor: {
           controlType: 'checkbox',
-          label: 'Play Root After Correct Answer',
+          label: 'Doğru cevaptan sonra kök sesi çal',
         },
       },
       {
         key: 'arpeggioDirection',
         info:
-          'Ascending - the chord will be arpeggiated from bottom to top. \n' +
-          'Descending - the chord will be arpeggiated from top to bottom',
+          'Çıkıcı - akor aşağıdan yukarıya doğru arpej olarak çalınır. \n' +
+          'İnici - akor yukarıdan aşağıya doğru arpej olarak çalınır.',
         descriptor: {
-          label: 'Arpeggio Direction',
+          label: 'Arpej yönü',
           controlType: 'select',
           options: [
             {
-              label: 'Ascending',
+              label: 'Çıkıcı',
               value: 'ascending',
             },
             {
-              label: 'Descending',
+              label: 'İnici',
               value: 'descending',
             },
             {
-              label: 'Ascending & Descending',
+              label: 'Çıkıcı ve inici',
               value: 'ascendingAndDescending',
             },
             {
-              label: 'Descending & Ascending',
+              label: 'İnici ve çıkıcı',
               value: 'descendingAndAscending',
             },
           ],

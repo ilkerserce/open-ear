@@ -58,17 +58,17 @@ export function useMelodicExercise(config?: TonalExerciseConfig) {
       ...tonalExercise.settingsDescriptors,
       {
         key: 'displayMode',
-        info: 'Choose how the scale degrees are noted. <br>(This setting will apply only after you close the settings page.)',
+        info: 'Derecelerin nasıl gösterileceğini seç. <br>(Bu ayar, ayarlar sayfasını kapattıktan sonra geçerli olur.)',
         descriptor: {
-          label: 'Display',
+          label: 'Gösterim',
           controlType: 'select',
           options: [
             {
-              label: 'Numbers',
+              label: 'Sayılar',
               value: 'numeral',
             },
             {
-              label: 'Movable-Do',
+              label: 'Hareketli Do',
               value: 'solfege',
             },
           ],

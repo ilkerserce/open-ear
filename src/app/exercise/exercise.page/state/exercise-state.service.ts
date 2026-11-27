@@ -316,7 +316,7 @@ export class ExerciseStateService<
         bpm: 120,
         beforePlaying: () => {
           this._isAnsweringEnabled.set(false);
-          this._showMessage('Playing cadence to establish key...');
+          this._showMessage('Tonu belirlemek için kadans çalınıyor...');
         },
         afterPlaying: () => {
           this._isAnsweringEnabled.set(true);
@@ -532,7 +532,7 @@ export class ExerciseStateService<
       return;
     }
     if (this._youtubePlayer.isVideoLoading) {
-      this._showMessage('Video is loading...');
+      this._showMessage('Video yükleniyor...');
       this._youtubePlayer.onCurrentVideoLoaded.then(() => {
         this._hideMessage();
       });

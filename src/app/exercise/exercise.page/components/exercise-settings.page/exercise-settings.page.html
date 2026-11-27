@@ -1,5 +1,5 @@
 <app-modal-frame
-  title="{{exerciseName}} Settings"
+  title="{{exerciseName}} Ayarları"
   [padding]="false"
   [onClose]="handleClose.bind(this)"
   closeIcon="checkmark-outline"
@@ -7,9 +7,9 @@
   <ion-list>
     <ion-item>
       <ion-label>
-        Sound
+        Enstrüman
         <app-field-info
-          message="Choose instrument sound that will be playing the questions. Use this to get used to different timbres"
+          message="Soruları çalacak enstrümanı seç. Farklı tınılara alışmak için bunu kullanabilirsin."
         ></app-field-info>
       </ion-label>
       <ion-select
@@ -25,28 +25,28 @@
     </ion-item>
     <ion-item>
       <ion-label
-        >Play Cadence<app-field-info
-          message="Choose when the cadence is played. Relevant only to exercises that play a Cadence."
+        >Kadans çal<app-field-info
+          message="Kadansın ne zaman çalınacağını seç. Yalnızca kadans çalan alıştırmalarda geçerlidir."
         ></app-field-info
       ></ion-label>
       <ion-select
         [formControl]="generalFormGroup.controls.playCadenceOptions"
         [interface]="'popover'"
       >
-        <ion-select-option [value]="'ALWAYS'">Always</ion-select-option>
+        <ion-select-option [value]="'ALWAYS'">Her zaman</ion-select-option>
         <!--TODO(OE-13)-->
         <!--<ion-select-option value="'EVERY'">Every...</ion-select-option>-->
-        <ion-select-option [value]="'NEVER'">Every New Key</ion-select-option>
+        <ion-select-option [value]="'NEVER'">Her yeni tonda</ion-select-option>
         <ion-select-option [value]="'ONLY_ON_REPEAT'"
-          >Only on repeat</ion-select-option
+          >Yalnızca tekrarda</ion-select-option
         >
       </ion-select>
     </ion-item>
     <ion-item>
       <ion-label
-        >Auto-play next question
+        >Sonraki soruyu otomatik çal
         <app-field-info
-          message="Next question will be played immediately after answering current question"
+          message="Soruyu cevapladığın anda sonraki soru çalınır."
         ></app-field-info
       ></ion-label>
       <ion-toggle
@@ -56,9 +56,9 @@
     </ion-item>
     <ion-item>
       <ion-label>
-        Answer question automatically
+        Soruyu otomatik cevapla
         <app-field-info
-          message='Current answer will be displayed automatically. Use this together with "resolution" and "move automatically to next question" to create a "listening mode" where questions and resolutions will be played consecutively and help train your musical memory.'
+          message='Doğru cevap otomatik olarak gösterilir. Bunu "Çözülmeyi çal" ve "Sonraki soruyu otomatik çal" seçenekleriyle birlikte kullanarak soruların ve çözülmelerin art arda çalındığı bir "dinleme modu" oluşturabilir, müzikal hafızanı geliştirebilirsin.'
         ></app-field-info>
       </ion-label>
       <ion-toggle
@@ -68,9 +68,9 @@
     </ion-item>
     <ion-item class="exercise-settings__item --label-above">
       <ion-label
-        >BPM
+        >Tempo (BPM)
         <app-field-info
-          message="Tempo in Beats Per Minute. Change this to control the speed of the question's playback."
+          message="Dakikadaki vuruş sayısı (BPM) cinsinden tempo. Soruların çalınma hızını buradan ayarlayabilirsin."
         ></app-field-info
       ></ion-label>
       <ion-range
@@ -85,9 +85,9 @@
     </ion-item>
     <ion-item>
       <ion-label>
-        Learn Mode
+        Öğrenme modu
         <app-field-info
-          [message]="'When turned on, a spaced-repetition algorithm will be used to memorize the right answer. <br>This is the recommended mode when practicing to maximize learning efficiency. <br> Memory can be cleared by using the reset function from the dropdown menu. Note that updating settings could make some past questions irrelevant. If this occurs, use the reset function to erase memory.'"
+          [message]="'Açıkken doğru cevapları ezberlemen için aralıklı tekrar algoritması kullanılır. <br>Öğrenme verimini en üst düzeye çıkarmak için önerilen mod budur. <br> Hafızayı açılır menüdeki sıfırlama seçeneğiyle temizleyebilirsin. Ayarları değiştirmenin bazı eski soruları geçersiz kılabileceğini unutma. Böyle olursa hafızayı silmek için sıfırlama seçeneğini kullan.'"
         ></app-field-info
       ></ion-label>
       <ion-toggle
@@ -96,9 +96,9 @@
     </ion-item>
     <ion-item>
       <ion-label
-        >Reveal answer after first mistake
+        >İlk hatada cevabı göster
         <app-field-info
-          [message]="'Even if you got the answer wrong in the first attempt, the correct answer will be revealed. <br> Turn it off if you want a second chance to guess the correct answer'"
+          [message]="'İlk denemede yanlış cevap versen bile doğru cevap gösterilir. <br> Doğru cevabı bulmak için ikinci bir şans istiyorsan bunu kapat.'"
         ></app-field-info
       ></ion-label>
       <ion-toggle

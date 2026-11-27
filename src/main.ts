@@ -1,4 +1,10 @@
-import { enableProdMode, importProvidersFrom } from '@angular/core';
+import { registerLocaleData } from '@angular/common';
+import localeTr from '@angular/common/locales/tr';
+import {
+  LOCALE_ID,
+  enableProdMode,
+  importProvidersFrom,
+} from '@angular/core';
 
 import { DragDropModule } from '@angular/cdk/drag-drop';
 import { initializeApp, provideFirebaseApp } from '@angular/fire/app';
@@ -25,6 +31,8 @@ import { MIGRATION_SCRIPTS } from './app/storage/storage-migration.service';
 import { VersionService } from './app/version.service';
 import { environment } from './environments/environment';
 
+registerLocaleData(localeTr);
+
 if (environment.production) {
   enableProdMode();
 }
@@ -32,6 +40,7 @@ if (environment.production) {
 bootstrapApplication(AppComponent, {
   providers: [
     provideRouter(routes, withPreloading(PreloadAllModules)),
+    { provide: LOCALE_ID, useValue: 'tr' },
     {
       provide: RELEASE_NOTES_TOKEN,
       useValue: releaseNotes,

@@ -71,15 +71,15 @@ const tonalExercise = useTonalExercise({
   droneSelection: false,
 });
 
-const numberOfSegments = useNumberOfSegments('chord');
+const numberOfSegments = useNumberOfSegments('akor');
 
 const chordProgression = useChordProgression();
 
 export const chordTypeExercise: Exercise<ChordType, ChordTypeInKeySettings> = {
   id: 'chordTypeInKey',
-  name: 'Chord Types',
+  name: 'Akor Türleri',
   summary:
-    'Identify chord type (major / minor) when all chords are diatonic to the same key',
+    'Tüm akorlar aynı tondan (diyatonik) geldiğinde akor türünü (majör / minör) tanı',
   explanation: ChordTypeInKeyExplanationComponent,
   logic: (settings): ExerciseLogic<ChordType> => {
     return {
@@ -129,7 +129,7 @@ export const chordTypeExercise: Exercise<ChordType, ChordTypeInKeySettings> = {
     controls: [
       {
         descriptor: {
-          label: 'Included Types',
+          label: 'Dahil edilen türler',
           answerList: chordTypeAnswerList,
           controlType: 'included-answers',
         },
@@ -170,9 +170,9 @@ export const chordTypeExercise: Exercise<ChordType, ChordTypeInKeySettings> = {
         },
       },
       {
-        info: 'When turned on, only chords that includes only notes from the same scale will be played. Note - some chord types (like the diminished 7ths) cannot be included in one scale.',
+        info: 'Açıkken yalnızca bütün notaları aynı diziden gelen akorlar çalınır. Not: Bazı akor türleri (örneğin eksik yedili akorlar) tek bir diziye sığmaz.',
         descriptor: {
-          label: 'Diatonic',
+          label: 'Diyatonik',
           controlType: 'checkbox',
         },
         getter: (settings: ChordTypeInKeySettings): boolean => {
@@ -204,9 +204,9 @@ export const chordTypeExercise: Exercise<ChordType, ChordTypeInKeySettings> = {
       },
       {
         key: 'includedRomanNumerals',
-        info: 'Use this option to specify over which scale degree each chord type can be played. Use this to narrow the options to a more musical selection of chords.',
+        info: 'Her akor türünün hangi derecelerde çalınabileceğini buradan belirleyebilirsin. Seçenekleri daha müzikal bir akor seçkisine daraltmak için bunu kullan.',
         descriptor: (settings: ChordTypeInKeySettings) => ({
-          label: 'Included Chords (Advanced)',
+          label: 'Dahil edilen akorlar (ileri düzey)',
           controlType: 'included-answers',
           answerList: {
             rows: flow(

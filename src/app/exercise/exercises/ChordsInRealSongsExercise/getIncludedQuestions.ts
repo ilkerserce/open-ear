@@ -8,8 +8,8 @@ export function noMatchingChordProgressionsError(
   includedChords: readonly string[],
 ) {
   return new Error(
-    `No chord progression matching selected chords! (${includedChords.join(', ')}). Please select more chords. (I IV V vi will work)\n` +
-      `If you're using it for debugging with the "solo" option, this fails because settings are not loaded immediately. Trying soloing another song with simple chords to go around the error`,
+    `Seçili akorlara uyan bir akor dizisi yok! (${includedChords.join(', ')}). Lütfen daha fazla akor seç. (I IV V vi işe yarar)\n` +
+      `Hata ayıklama için "solo" seçeneğini kullanıyorsan, ayarlar hemen yüklenmediği için bu hata oluşur. Hatayı aşmak için basit akorlu başka bir şarkıyı solo yapmayı dene.`,
   );
 }
 

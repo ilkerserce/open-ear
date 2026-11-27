@@ -9,10 +9,10 @@ export const keySelectionSettingsDescriptors: SettingsControlDescriptor<KeySelec
   [
     {
       key: 'key',
-      info: 'C - all questions will be played in the key of C. <br> Random - a new key will be chosen randomly based on "Change key" settings',
+      info: 'C - tüm sorular C tonunda çalınır. <br> Rastgele - "Ton değiştir" ayarına göre rastgele yeni bir ton seçilir.',
       descriptor: {
         controlType: 'select',
-        label: 'Key',
+        label: 'Ton',
         options: [
           {
             value: 'C',
@@ -20,7 +20,7 @@ export const keySelectionSettingsDescriptors: SettingsControlDescriptor<KeySelec
           },
           {
             value: 'random',
-            label: 'Random',
+            label: 'Rastgele',
           },
         ],
       },
@@ -28,29 +28,29 @@ export const keySelectionSettingsDescriptors: SettingsControlDescriptor<KeySelec
     {
       key: 'newKeyEvery',
       show: (settings: KeySelectionSettings) => settings.key === 'random',
-      info: 'When to change key. <br> Never - a key is selected only once per session',
+      info: 'Tonun ne sıklıkla değişeceğini belirler. <br> Asla - ton her oturumda yalnızca bir kez seçilir.',
       descriptor: {
         controlType: 'select',
-        label: 'Change key',
+        label: 'Ton değiştir',
         options: [
           {
-            label: 'Never',
+            label: 'Asla',
             value: 0,
           },
           {
-            label: 'Every Question',
+            label: 'Her soruda',
             value: 1,
           },
           {
-            label: 'Every 5 Questions',
+            label: 'Her 5 soruda',
             value: 5,
           },
           {
-            label: 'Every 10 Questions',
+            label: 'Her 10 soruda',
             value: 10,
           },
           {
-            label: 'Every 20 Questions',
+            label: 'Her 20 soruda',
             value: 20,
           },
         ],

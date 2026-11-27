@@ -32,42 +32,42 @@ export type DroneSettings = {
 export const droneSettingsDescriptor: SettingsControlDescriptor<DroneSettings> =
   {
     key: 'drone',
-    info: 'Play a drone of the tonic note of the key. Recommend for beginners to feel the tension of the scale better.',
+    info: 'Tonun tonik notasını sabit ses (drone) olarak çalar. Yeni başlayanların dizideki gerilimi daha iyi hissetmesi için önerilir.',
     descriptor: {
       controlType: 'select',
-      label: 'Drone',
+      label: 'Sabit ses (drone)',
       options: [
         {
           value: false,
-          label: 'Off',
+          label: 'Kapalı',
         },
         {
           value: 1,
-          label: 'Major Tonic (1st)',
+          label: 'Majör tonik (1.)',
         },
         {
           value: 6,
-          label: 'Minor Tonic (6th)',
+          label: 'Minör tonik (6.)',
         },
         {
           value: 5,
-          label: 'Mixolydian Tonic (5th)',
+          label: 'Miksolidya toniği (5.)',
         },
         {
           value: 2,
-          label: 'Dorian Tonic (2nd)',
+          label: 'Dor toniği (2.)',
         },
         {
           value: 4,
-          label: 'Lydian Tonic (4th)',
+          label: 'Lidya toniği (4.)',
         },
         {
           value: 3,
-          label: 'Phrygian Tonic (3rd)',
+          label: 'Frig toniği (3.)',
         },
         {
           value: 7,
-          label: 'Locrian Tonic (7th)',
+          label: 'Lokriyen toniği (7.)',
         },
       ],
     },
@@ -82,39 +82,39 @@ export const droneOctaveSettingDescriptor: SettingsControlDescriptor<DroneOctave
   {
     key: 'droneOctave',
     show: (settings: DroneSettings) => !!settings.drone,
-    info: 'Set Drone\'s octave. Useful if you want to hear the tonic drone at a higher register',
+    info: 'Sabit sesin oktavını ayarla. Tonik sabit sesi daha tiz bir bölgede duymak istersen işine yarar.',
     descriptor: {
       controlType: 'select',
-      label: 'Drone Octave',
+      label: 'Sabit ses oktavı',
       options: [
 
         {
           value: 1,
-          label: '1st',
+          label: '1.',
         },
         {
           value: 2,
-          label: '2nd',
+          label: '2.',
         },
         {
           value: 3,
-          label: '3rd',
+          label: '3.',
         },
         {
           value: 4,
-          label: '4th',
+          label: '4.',
         },
         {
           value: 5,
-          label: '5th',
+          label: '5.',
         },
         {
           value: 6,
-          label: '6th',
+          label: '6.',
         },
         {
           value: 7,
-          label: '7th',
+          label: '7.',
         },
       ],
     },

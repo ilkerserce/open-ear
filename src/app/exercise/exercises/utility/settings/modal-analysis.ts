@@ -25,24 +25,24 @@ export const modalAnalysis: SettingsConfig<ModalAnalysisSettings> = {
     {
       key: 'modalAnalysis',
       info:
-        'Determines how chord progression in different modes are analyzed. <br>' +
-        'Tonic = 1; the tonic is always 1. Regardless of the mode. For example in the Dorian mode, you could have this progression: i IV' +
-        '1 Major, 6 Minor; (recommended) the tonic is 1 for major modes, and 6 for minor modes. For example, the same Dorian progression will be vi II' +
-        '1 Ionian always; 1 is always the ionian tonic, regardless of the mode. For example, the same Dorian progression will be ii V',
+        'Farklı modlardaki akor dizilerinin nasıl analiz edileceğini belirler. <br>' +
+        `Tonik = 1: mod ne olursa olsun tonik her zaman 1'dir. Örneğin Dor modunda şöyle bir akor dizisi olabilir: i IV<br>` +
+        `1 majör, 6 minör (önerilen): majör modlarda tonik 1, minör modlarda 6'dır. Örneğin aynı Dor dizisi vi II olur.<br>` +
+        `1 her zaman İyon: mod ne olursa olsun 1 her zaman İyon modunun toniğidir. Örneğin aynı Dor dizisi ii V olur.`,
       descriptor: {
-        label: 'Modal Analysis',
+        label: 'Modal analiz',
         controlType: 'select',
         options: [
           {
-            label: 'Tonic = 1',
+            label: 'Tonik = 1',
             value: 'tonic-1',
           },
           {
-            label: '1 Major, 6 Minor',
+            label: '1 majör, 6 minör',
             value: '1-major-6-minor',
           },
           {
-            label: '1 Ionian always',
+            label: '1 her zaman İyon',
             value: '1-ionian-always',
           },
         ],

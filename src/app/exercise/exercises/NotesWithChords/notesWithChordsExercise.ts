@@ -290,7 +290,7 @@ export const allNotesWithChordsAnswersList = ((): AnswerList<NoteWithChord> => {
 })();
 
 const includedAnswers = useIncludedAnswers({
-  name: 'Scale Degrees',
+  name: 'Dereceler',
   fullAnswerList: allNotesWithChordsAnswersList,
 });
 
@@ -304,9 +304,9 @@ export const notesWithChordsExercise: Exercise<
   NoteWithChordsSettings
 > = {
   id: 'notesWithChords',
-  name: 'Scale Degrees With Chords',
+  name: 'Akorlarla Dizi Dereceleri',
   summary:
-    '(previously "Notes With Chords")\n Identify scale degrees in the context of different diatonic chords',
+    '(eski adıyla "Notes With Chords")\n Farklı diyatonik akorlar bağlamında dizi derecelerini tanı',
   explanation: NotesWithChordsExplanationComponent,
   logic: (settings) => {
     const voiceModeToRange: Record<
@@ -410,10 +410,10 @@ export const notesWithChordsExercise: Exercise<
       {
         key: 'voiceMode',
         info:
-          'With soprano mode, the note in question will be played on top. \n' +
-          'With bass mode, the note in question will be played at the bottom (affectively changing the chord inversion)',
+          'Soprano seçildiğinde sorulan nota en üstte çalınır. \n' +
+          'Bas seçildiğinde sorulan nota en altta çalınır (bu da akorun çevrimini fiilen değiştirir).',
         descriptor: {
-          label: 'Voice Mode',
+          label: 'Ses konumu',
           controlType: 'select',
           options: [
             {
@@ -421,7 +421,7 @@ export const notesWithChordsExercise: Exercise<
               value: 'soprano',
             },
             {
-              label: 'Bass',
+              label: 'Bas',
               value: 'bass',
             },
           ],
@@ -430,18 +430,18 @@ export const notesWithChordsExercise: Exercise<
       {
         key: 'harmonyMode',
         info:
-          'With triad mode, the chords will be triads. \n' +
-          'With seventh mode, the chords will be seventh chords',
+          'Üç sesli seçildiğinde akorlar üç sesli akor olarak çalınır. \n' +
+          'Yedili seçildiğinde akorlar yedili akor olarak çalınır.',
         descriptor: {
-          label: 'Harmony Mode',
+          label: 'Armoni türü',
           controlType: 'select',
           options: [
             {
-              label: 'Triad',
+              label: 'Üç sesli',
               value: 'triad',
             },
             {
-              label: 'Seventh',
+              label: 'Yedili',
               value: 'seventh',
             },
           ],

@@ -17,22 +17,22 @@ export const cadenceType: SettingsConfig<CadenceTypeSetting> = {
   controls: [
     {
       key: 'cadenceType',
-      info: 'Choose what chords will be played before the exercise to establish the key',
+      info: 'Tonu kulağına yerleştirmek için alıştırmadan önce hangi akorların çalınacağını seç.',
       descriptor: {
         controlType: 'select',
-        label: 'Cadence Type',
+        label: 'Kadans türü',
         options: [
           {
             value: 'I IV V I',
-            label: 'I IV V I (Major)',
+            label: 'I IV V I (Majör)',
           },
           {
             value: 'i iv V i',
-            label: 'i iv V i (Minor)',
+            label: 'i iv V i (Minör)',
           },
           {
             value: 'vi ii III vi',
-            label: 'vi ii III vi (Relative Minor)',
+            label: 'vi ii III vi (İlgili minör)',
           },
         ],
       },

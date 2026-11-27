@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
-import { IonicModule } from '@ionic/angular';
+import { Config, IonicModule } from '@ionic/angular';
 import { ContentPaddingDirective } from '../shared/components/shared-components/content-padding.directive';
 import { VersionService } from '../version.service';
 
@@ -13,4 +13,7 @@ import { VersionService } from '../version.service';
 })
 export class AboutPage {
   readonly versionService = inject(VersionService);
+  // iOS mode shows a text next to the back icon (defaults to English "Back")
+  readonly backButtonText =
+    inject(Config).get('mode') === 'ios' ? 'Geri' : null;
 }

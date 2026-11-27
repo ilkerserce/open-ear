@@ -11,18 +11,18 @@ export const chordVoicings: SettingsConfig<VoicingSettings> = {
     {
       key: 'voiceLeading',
       info:
-        'Smooth: voices in the chords will move as little as possible (as usually happens in real music) <br>' +
-        'Random: each chord will have a random position regardless of the previous chord. Choose this if you want to limit the included positions',
+        'Akıcı: akorlardaki sesler olabildiğince az hareket eder (gerçek müzikte genellikle olduğu gibi). <br>' +
+        'Rastgele: her akor, bir önceki akordan bağımsız olarak rastgele bir durumda çalınır. Dahil edilen durumları sınırlamak istiyorsan bunu seç.',
       descriptor: {
         controlType: 'select',
-        label: 'Voice Leading',
+        label: 'Ses yürütümü',
         options: [
           {
-            label: 'Random',
+            label: 'Rastgele',
             value: 'RANDOM',
           },
           {
-            label: 'Smooth',
+            label: 'Akıcı',
             value: 'CORRECT',
           },
         ],
@@ -30,31 +30,31 @@ export const chordVoicings: SettingsConfig<VoicingSettings> = {
     },
     {
       key: 'includeBass',
-      info: 'When turned off, the bass note will not be played',
+      info: 'Kapalıyken bas notası çalınmaz.',
       descriptor: {
         controlType: 'checkbox',
-        label: 'Include Bass',
+        label: 'Bası dahil et',
       },
     },
     {
       key: 'includedPositions' as const,
-      info: 'Limit the included top voices positions.',
+      info: 'Üst seslerin hangi durumlarda çalınabileceğini sınırla.',
       show: (settings: VoicingSettings) => settings.voiceLeading === 'RANDOM',
       descriptor: {
         controlType: 'list-select',
-        label: 'Included Positions (top voices)',
+        label: 'Dahil edilen durumlar (üst sesler)',
         allOptions: [
           {
             value: 0,
-            label: 'Root Position',
+            label: 'Temel durum',
           },
           {
             value: 1,
-            label: '1st Inversion',
+            label: '1. çevrim',
           },
           {
             value: 2,
-            label: '2nd Inversion',
+            label: '2. çevrim',
           },
         ],
       },

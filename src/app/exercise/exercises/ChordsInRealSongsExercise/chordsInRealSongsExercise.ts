@@ -76,7 +76,7 @@ function getQuestionFromProgression(
       return transpose(cadenceInC, getDistanceOfKeys(progression.tonic, 'C'));
     })(),
     info: `${progression.name ?? ''}${
-      progression.artist ? ` by ${progression.artist} ` : ''
+      progression.artist ? ` – ${progression.artist} ` : ''
     }(${progression.tonic} ${modeName[progression.mode]})`,
   };
 }
@@ -90,8 +90,8 @@ export const chordsInRealSongsExercise: Exercise<
   ChordsInRealSongsSettings
 > = {
   id,
-  name: 'Chord Progressions In Real Songs',
-  summary: 'Identify chord progressions in real songs, streamed from YouTube',
+  name: 'Gerçek Şarkılarda Akor Dizileri',
+  summary: "YouTube'dan çalınan gerçek şarkılardaki akor dizilerini tanı",
   blackListPlatform: 'ios', // currently, this exercise is not working on ios
   settingsConfig: {
     controls: [
@@ -100,20 +100,20 @@ export const chordsInRealSongsExercise: Exercise<
       // todo: in the future, it's better that learn mode will use this custom algorithm automatically
       {
         key: 'learnProgressions',
-        info: 'Experimental mode that introduces songs in progressions of difficulties and adjusts to user level based on performance. <b>Important!</b> If using this, turn "Learn Mode" off, as it will conflict with this',
+        info: 'Şarkıları kolaydan zora doğru sırayla tanıtan ve performansına göre seviyene uyum sağlayan deneysel mod. <b>Önemli!</b> Bunu kullanıyorsan "Öğrenme modu"nu kapat, yoksa ikisi çakışır.',
         descriptor: {
-          label: 'Learn Progressions',
+          label: 'Akor dizilerini öğren',
           controlType: 'checkbox',
         },
       },
       {
         key: 'includedChords',
         info:
-          'Limit the types of chords that can appear in the examples.<br><br>' +
-          ' Make sure to select enough chords otherwise there might be no song to play that matches only those chords. <br><br>' +
-          "If a song analysis doesn't work with the selected chords the application will atempt to convert the analysis to the realtive Major scale. So if you selected I IV V vi, and a progression was analyzed as i bVI bVII, it will include it as vi V IV.",
+          'Örneklerde hangi akorların yer alabileceğini sınırla.<br><br>' +
+          ' Yeterince akor seçtiğinden emin ol; yoksa yalnızca bu akorlardan oluşan, çalınabilecek bir şarkı bulunamayabilir. <br><br>' +
+          'Bir şarkının analizi seçili akorlarla uyuşmazsa uygulama, analizi ilgili (relatif) majör diziye çevirmeyi dener. Örneğin I IV V vi seçtiysen ve bir akor dizisi i bVI bVII olarak analiz edildiyse, bu diziyi vi IV V olarak dahil eder.',
         descriptor: {
-          label: 'Included Chords',
+          label: 'Dahil edilen akorlar',
           controlType: 'included-answers',
           answerList: allRomanNumeralAnswerList,
         },
@@ -147,7 +147,7 @@ export const chordsInRealSongsExercise: Exercise<
           (progKey) => !questionsToExcludeSet.has(progKey),
         );
         if (progressionKeyIndex === -1) {
-          throw new Error('No more progressions!'); // todo: we should handle this somehow, perhaps even inside fsrs itself
+          throw new Error('Başka akor dizisi kalmadı!'); // todo: we should handle this somehow, perhaps even inside fsrs itself
         }
 
         if (progressionKeyIndex > learnModeLastProgressionIndex()) {
@@ -207,7 +207,7 @@ export const chordsInRealSongsExercise: Exercise<
 
         if (!progression) {
           // todo: we might need to handle this eventually, because it's possible that there is indeed no more quesitons that are not in the "cards" (in learn mode)
-          throw new Error(`No more progressions!`);
+          throw new Error(`Başka akor dizisi kalmadı!`);
         }
 
         return getQuestionFromProgression(progression, settings);

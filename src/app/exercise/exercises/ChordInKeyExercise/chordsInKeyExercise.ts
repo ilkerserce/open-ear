@@ -43,12 +43,12 @@ export type ChordInKeySettings =
     PlayAfterCorrectAnswerSetting &
     CadenceTypeSetting;
 
-const numberOfSegments = useNumberOfSegments('chord');
+const numberOfSegments = useNumberOfSegments('akor');
 
 const romanAnalysis = useRomanAnalysisChordProgressionExercise();
 
 const includedAnswers = useIncludedAnswers({
-  name: 'Roman Numerals',
+  name: 'Romen rakamları',
   fullAnswerList: romanAnalysis.fullAnswerList,
 });
 
@@ -57,8 +57,8 @@ export const chordInKeyExercise: Exercise<
   ChordInKeySettings
 > = {
   id: 'chordInKey',
-  name: 'Chord Functions',
-  summary: 'Identify chords based on their tonal context in a key',
+  name: 'Akor Fonksiyonları',
+  summary: 'Akorları ton içindeki işlevlerine göre tanı',
   explanation: ChordInKeyExplanationComponent,
   logic: (settings): ExerciseLogic<RomanNumeralChordSymbol> => {
     return {

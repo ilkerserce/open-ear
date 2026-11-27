@@ -1,62 +1,60 @@
 <p>
-  In this exercise you will be given a series of chords (cadence) to establish a
-  tonal center. Then a note (or a series of notes) will be played and you will
-  be asked to find the scale degree of the note.
+  Bu alıştırmada önce bir tonal merkez oluşturmak için art arda birkaç akor
+  (kadans) çalınacak. Ardından bir nota (ya da birkaç nota) çalınacak ve
+  notanın derecesini bulman istenecek.
 </p>
 
 <app-info-panel>
-  <b>Tip!</b> If you're just starting out, it's better to practice on just a few
-  scale degrees. Starting from Do, Re and Mi is recommended.
+  <b>İpucu!</b> Yeni başlıyorsan yalnızca birkaç derece üzerinde çalışman daha
+  iyi olur. Do, Re ve Mi ile başlaman önerilir.
 </app-info-panel>
 
 <app-collapsible>
-  <h2>Scales and scale degrees</h2>
+  <h2>Diziler ve dereceler</h2>
   <p>
-    The major scale consist of 7 notes that are built from the following
-    intervals:
+    Majör dizi, şu aralıklarla oluşturulan 7 notadan oluşur:
   </p>
   <app-info-panel>
-    tone - tone - semitone - tone - tone - tone - semitone
+    tam ses - tam ses - yarım ses - tam ses - tam ses - tam ses - yarım ses
   </app-info-panel>
-  <p>For example, the C major scale, consists of the following notes:</p>
+  <p>Örneğin C majör dizisi şu notalardan oluşur:</p>
   <app-info-panel> C D E F G A B</app-info-panel>
   <p>
-    The first note of the scale - also called the tonic - is the "home" note.
-    The note that will feel most "resolves" and at "rest".
+    Dizinin ilk notası, yani tonik, "ev" notasıdır. En "çözülmüş" ve en
+    "dinlenmiş" hissettiren notadır.
   </p>
   <p>
-    Any other note will have a specific "tension" or "sensation" in relation to
-    the tonic note. It might feel as if the note "wants" to resolve to the tonic
-    note.
+    Diğer her notanın toniğe göre kendine özgü bir "gerilimi" ya da "hissi"
+    vardır. Sanki o nota toniğe çözülmek "istiyormuş" gibi gelebilir.
   </p>
   <p>
-    In this example a group of chords will be played to let your mind feel C as
-    the "root note". Then the note D will be played, listen to its sense of
-    tension, like it wants to resolve down to C.
+    Bu örnekte, zihninin C'yi "kök nota" olarak hissetmesi için bir grup akor
+    çalınacak. Ardından D notası çalınacak; C'ye inip çözülmek istiyormuş gibi
+    duran gerilimini dinle.
   </p>
   <ion-button [color]="'light'" [appPlayOnClick]="resolutionOfReInC">
-    Play
+    Çal
   </ion-button>
   <p>
-    In the key of D however, D is the tonic, so it assumes a sensation of rest.
-    To avoid confusion between different keys, <b>we use solfege syllables.</b>
+    Oysa D tonunda tonik D'dir, bu yüzden dinlenme hissi verir. Farklı tonlar
+    arasında karışıklık olmaması için <b>solfej hecelerini kullanırız.</b>
   </p>
-  <p>Each syllable represents a different <b>degree</b> in the scale.</p>
+  <p>Her hece, dizideki farklı bir <b>dereceyi</b> temsil eder.</p>
   <ul>
-    <li><b>Do</b> - 1st Degree (C in C major)</li>
-    <li><b>Re</b> - 2nd Degree (D in C major)</li>
-    <li><b>Mi</b> - 3rd Degree (E in C major)</li>
-    <li><b>Fa</b> - 4th Degree (F in C major)</li>
-    <li><b>Sol</b> - 5th Degree (G in C major)</li>
-    <li><b>La</b> - 6th Degree (A in C major)</li>
-    <li><b>Ti</b> - 7th Degree (B in C major)</li>
+    <li><b>Do</b> - 1. derece (C majörde C)</li>
+    <li><b>Re</b> - 2. derece (C majörde D)</li>
+    <li><b>Mi</b> - 3. derece (C majörde E)</li>
+    <li><b>Fa</b> - 4. derece (C majörde F)</li>
+    <li><b>Sol</b> - 5. derece (C majörde G)</li>
+    <li><b>La</b> - 6. derece (C majörde A)</li>
+    <li><b>Ti</b> - 7. derece (C majörde B)</li>
   </ul>
   <p>
-    After getting a correct answer, the app will play a resolution of the note
-    to the tonic, to enforce your memory and sensation of tension and release.
+    Doğru cevabı verdiğinde uygulama, gerilim ve çözülme hissini hafızana
+    yerleştirmek için notanın toniğe çözülüşünü çalar.
   </p>
   <app-info-panel>
-    If you're finding it hard to accomplish, try sing the note and resolve it to
-    the nearest tonic, either above or below.
+    Zorlanıyorsan notayı söyleyip yukarıdaki ya da aşağıdaki en yakın toniğe
+    çözmeyi dene.
   </app-info-panel>
 </app-collapsible>

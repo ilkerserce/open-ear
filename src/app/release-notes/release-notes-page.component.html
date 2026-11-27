@@ -1,5 +1,5 @@
-<app-modal-frame #modal="modal" title="What's new in OpenEar?">
-  <p>Version: {{ versionService.version$ | async }}</p>
+<app-modal-frame #modal="modal" title="OpenEar: Neler yeni?">
+  <p>Sürüm: {{ versionService.version$ | async }}</p>
   <ul>
     @for (
       releaseNote of releaseNotesService.relevantReleaseNotes$ | async;
@@ -8,5 +8,5 @@
       <li [innerHtml]="releaseNote"></li>
     }
   </ul>
-  <ion-button (click)="modal.close()" expand="block">Nice! Let's go</ion-button>
+  <ion-button (click)="modal.close()" expand="block">Harika! Hadi başlayalım</ion-button>
 </app-modal-frame>

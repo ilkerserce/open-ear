@@ -1,7 +1,12 @@
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { AlertController, IonicModule, ModalController } from '@ionic/angular';
+import {
+  AlertController,
+  Config,
+  IonicModule,
+  ModalController,
+} from '@ionic/angular';
 import { BdcWalkModule, BdcWalkService } from 'bdc-walkthrough';
 import * as _ from 'lodash';
 import { ContentPaddingDirective } from '../../shared/components/shared-components/content-padding.directive';
@@ -49,6 +54,9 @@ export class ExercisePage extends BaseComponent {
   private readonly _bdcWalkService = inject(BdcWalkService);
   public readonly state = inject(ExerciseStateService);
   public readonly exerciseExplanation = inject(ExerciseExplanationService);
+  // iOS mode shows a text next to the back icon (defaults to English "Back")
+  readonly backButtonText =
+    inject(Config).get('mode') === 'ios' ? 'Geri' : null;
 
   private _hideMessage = inject(ExerciseToastersDirective).hideMessage;
   private _developerModeActivationCount: number = 0;
@@ -157,15 +165,15 @@ export class ExercisePage extends BaseComponent {
 
   async resetStatistics(): Promise<void> {
     const alert: HTMLIonAlertElement = await this._alertController.create({
-      header: 'Reset statistics',
-      message: 'Are you sure you want to reset statistics?',
+      header: 'İstatistikleri sıfırla',
+      message: 'İstatistikleri sıfırlamak istediğine emin misin?',
       buttons: [
         {
-          text: 'Cancel',
+          text: 'İptal',
           role: 'cancel',
         },
         {
-          text: 'Reset',
+          text: 'Sıfırla',
           role: 'reset',
         },
       ],

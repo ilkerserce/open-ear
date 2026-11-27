@@ -1,27 +1,27 @@
 <p>
-  In the following exercise <b>two notes will be played</b>, and you will be
-  required to specify the interval between them.
+  Bu alıştırmada <b>iki nota çalınacak</b> ve aralarındaki aralığı bulman
+  istenecek.
 </p>
 <app-info-panel>
-  <b>Tip!</b> Try to recall songs / melodies you know that starts with each
-  interval.
+  <b>İpucu!</b> Her aralıkla başlayan, bildiğin şarkıları / melodileri
+  hatırlamaya çalış.
 </app-info-panel>
 <p>
-  If you're just starting out, it's recommended to limit the amount of possible
-  intervals. That can be done in the exercise settings (<ion-icon
+  Yeni başlıyorsan olası aralıkların sayısını sınırlaman önerilir. Bunu
+  alıştırma ayarlarından yapabilirsin (<ion-icon
     name="settings-outline"
   ></ion-icon
   >)
 </p>
 
-<h2>List of Intervals:</h2>
+<h2>Aralık listesi:</h2>
 
-<p>(Click to play)</p>
+<p>(Çalmak için dokun)</p>
 
 <ion-list>
   @for (interval of intervalDescriptorList; track interval) {
     <ion-item [appPlayOnClick]="interval.toPlay" button>
-      {{ interval.name }}
+      {{ interval.displayLabel }}
     </ion-item>
   }
 </ion-list>

@@ -208,11 +208,35 @@ export class ExerciseSettingsPage {
 
   private _getInstrumentOptions() {
     const allInstruments = keys(samples);
+    const turkishInstrumentLabels: Partial<Record<string, string>> = {
+      'bass-electric': 'Elektro bas',
+      bassoon: 'Fagot',
+      cello: 'Çello',
+      contrabass: 'Kontrbas',
+      'french-horn': 'Korno',
+      clarinet: 'Klarnet',
+      flute: 'Flüt',
+      'guitar-electric': 'Elektro gitar',
+      'guitar-acoustic': 'Akustik gitar',
+      'guitar-nylon': 'Klasik gitar',
+      organ: 'Org',
+      harp: 'Arp',
+      harmonium: 'Armonyum',
+      saxophone: 'Saksafon',
+      piano: 'Piyano',
+      trombone: 'Trombon',
+      trumpet: 'Trompet',
+      tuba: 'Tuba',
+      xylophone: 'Ksilofon',
+      violin: 'Keman',
+    };
     return allInstruments.map(
       (instrumentName) =>
         ({
           value: instrumentName,
-          label: capitalize(instrumentName.split('-').join(' ')),
+          label:
+            turkishInstrumentLabels[instrumentName] ??
+            capitalize(instrumentName.split('-').join(' ')),
         }) as const,
     );
   }

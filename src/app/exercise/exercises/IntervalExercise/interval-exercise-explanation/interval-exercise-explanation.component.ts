@@ -8,6 +8,7 @@ import { NoteNumberOrName } from '../../../utility/music/notes/NoteNumberOrName'
 import {
   IntervalDescriptor,
   intervalDescriptorList,
+  intervalNameToDisplayLabel,
 } from '../intervalExercise';
 
 @Component({
@@ -18,9 +19,11 @@ import {
 })
 export class IntervalExerciseExplanationComponent {
   readonly intervalDescriptorList: (IntervalDescriptor & {
+    displayLabel: string;
     toPlay: OneOrMany<OneOrMany<NoteNumberOrName> | NoteEvent>;
   })[] = intervalDescriptorList.map((interval) => ({
     ...interval,
+    displayLabel: intervalNameToDisplayLabel[interval.name],
     toPlay: ['C4', toNoteNumber('C4') + interval.semitones],
   }));
 }

@@ -12,10 +12,10 @@ export const playAfterCorrectAnswerControlDescriptorList = <
   {
     key: 'playAfterCorrectAnswer',
     show: param?.show || undefined,
-    info: 'After correct answer was clicked the app will play a short segment of music to enforce your memory. <br><br>This is recommended for beginners.<br><br><i>Note: this may not work if the set of degrees selected is "atypical"</i>',
+    info: 'Doğru cevaba tıkladığında uygulama, kulağında iyice yer etsin diye kısa bir müzik parçası çalar. <br><br>Yeni başlayanlar için önerilir.<br><br><i>Not: Seçtiğin dereceler "alışılmadık" bir kümeyse bu özellik çalışmayabilir.</i>',
     descriptor: {
       controlType: 'checkbox',
-      label: `Play Resolution`,
+      label: `Çözülmeyi çal`,
     },
   },
 ];

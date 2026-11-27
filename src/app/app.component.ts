@@ -66,15 +66,15 @@ export class AppComponent {
     }
 
     const alert = await this._alertController.create({
-      message: 'Please make sure silent mode is off while using the app.',
-      subHeader: 'Turn off Silent Mode',
+      message: 'Uygulamayı kullanırken sessiz modun kapalı olduğundan emin ol.',
+      subHeader: 'Sessiz modu kapat',
       buttons: [
         {
-          text: 'Silent mode is off',
+          text: 'Sessiz mod kapalı',
           role: 'cancel',
         },
         {
-          text: "Don't remind me again",
+          text: 'Bir daha hatırlatma',
           handler: async () => {
             await this._storageService.set(storageKey, true);
           },

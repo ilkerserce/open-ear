@@ -1,24 +1,24 @@
 <p>
-  In this exercise you will be required to identify the type of a chord being
-  played (Like Major vs Minor).
+  Bu alıştırmada çalınan akorun türünü (örneğin majör mü, minör mü olduğunu)
+  bulman gerekiyor.
 </p>
 
 <app-info-panel>
   <b
-    >Tip! Major chords tend to sound "brighter" and minor chords tend to sound
-    "darker".</b
+    >İpucu! Majör akorlar genellikle daha "parlak", minör akorlar ise daha
+    "karanlık" duyulur.</b
   >
-  But beware - the feeling of the chord also depends on context.
+  Ama dikkat: Akorun verdiği his bağlama da bağlıdır.
 </app-info-panel>
 <p>
-  By default, all chords in this exercise will be <b>from the same key</b> (i.e.
-  diatonic) - This is recommended as it simulates a more musical scenario where
-  chords are not random. You can change that in the settings.
+  Varsayılan olarak bu alıştırmadaki tüm akorlar <b>aynı tondan</b> (yani
+  diyatonik) gelir. Akorların rastgele olmadığı, daha müzikal bir durumu
+  canlandırdığı için bu önerilir. Bunu ayarlardan değiştirebilirsin.
 </p>
 
-<h2>List of Chord Types:</h2>
+<h2>Akor türleri listesi:</h2>
 
-<p>(Click to play)</p>
+<p>(Dinlemek için dokun)</p>
 <ion-list>
   @for (chord of chords; track chord) {
     <ion-item [appPlayOnClick]="chord.toPlay" button>

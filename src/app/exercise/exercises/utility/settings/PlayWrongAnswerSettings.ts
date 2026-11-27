@@ -9,10 +9,10 @@ export function usePlayWrongAnswer() {
   const settingDescriptor: SettingsControlDescriptor<PlayWrongAnswerSettings> =
     {
       key: 'playWrongAnswer',
-      info: 'When you click the wrong answer, it will be played immediately, as if you played the (wrong) note on your instrument.',
+      info: 'Yanlış bir cevaba tıkladığında, o (yanlış) notayı kendi çalgında çalmışsın gibi hemen duyarsın.',
       descriptor: {
         controlType: 'checkbox',
-        label: 'Play Wrong Answer',
+        label: 'Yanlış cevabı çal',
       },
     };
 

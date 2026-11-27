@@ -55,7 +55,7 @@ interface IChordTypeConfig {
 export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   [ChordType.Major]: {
     scaleDegreeList: ['3', '5'],
-    displayName: 'Major Triad',
+    displayName: 'Majör üç sesli akor',
     romanNumeral: {
       isLowercase: false,
       postfix: '',
@@ -64,7 +64,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Minor]: {
     scaleDegreeList: ['b3', '5'],
-    displayName: 'Minor Triad',
+    displayName: 'Minör üç sesli akor',
     romanNumeral: {
       isLowercase: true,
       postfix: '',
@@ -73,7 +73,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Diminished]: {
     scaleDegreeList: ['b3', 'b5'],
-    displayName: 'Diminished Triad',
+    displayName: 'Eksik üç sesli akor',
     romanNumeral: {
       isLowercase: true,
       postfix: 'dim',
@@ -82,7 +82,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Sharp5]: {
     scaleDegreeList: ['3', '#5'],
-    displayName: 'Augmented Triad',
+    displayName: 'Artık üç sesli akor',
     romanNumeral: {
       isLowercase: false,
       postfix: '#5',
@@ -91,7 +91,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Dominant7th]: {
     scaleDegreeList: ['3', '5', 'b7'],
-    displayName: 'Dominant 7th',
+    displayName: "Dominant 7'li",
     romanNumeral: {
       isLowercase: false,
       postfix: '7',
@@ -100,7 +100,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Dominant7thSharp5th]: {
     scaleDegreeList: ['3', '#5', 'b7'],
-    displayName: 'Dominant 7th',
+    displayName: "Dominant 7'li",
     romanNumeral: {
       isLowercase: false,
       postfix: '7#5',
@@ -109,7 +109,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Dominant9th]: {
     scaleDegreeList: ['5', 'b7', '9'], // todo: change first one to 3?
-    displayName: 'Dominant 9th',
+    displayName: "Dominant 9'lu",
     romanNumeral: {
       isLowercase: false,
       postfix: '9',
@@ -118,7 +118,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Dominant11th]: {
     scaleDegreeList: ['b7', '9', '11'],
-    displayName: 'Dominant 11th',
+    displayName: "Dominant 11'li",
     romanNumeral: {
       isLowercase: false,
       postfix: '11',
@@ -127,7 +127,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Dominant7thSharp9th]: {
     scaleDegreeList: ['3', '5', 'b7', '#9'],
-    displayName: 'Dominant 7th',
+    displayName: "Dominant 7'li",
     romanNumeral: {
       isLowercase: false,
       postfix: '7#9',
@@ -136,7 +136,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Major7th]: {
     scaleDegreeList: ['3', '5', '7'],
-    displayName: 'Major 7th',
+    displayName: "Majör 7'li",
     romanNumeral: {
       isLowercase: false,
       postfix: 'maj7',
@@ -145,7 +145,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Minor7th]: {
     scaleDegreeList: ['b3', '5', 'b7'],
-    displayName: 'Minor 7th',
+    displayName: "Minör 7'li",
     romanNumeral: {
       isLowercase: true,
       postfix: '7',
@@ -154,7 +154,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Minor9th]: {
     scaleDegreeList: ['b3', '5', 'b7', '9'],
-    displayName: 'Minor 9th',
+    displayName: "Minör 9'lu",
     romanNumeral: {
       isLowercase: true,
       postfix: '9',
@@ -163,7 +163,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Minor11th]: {
     scaleDegreeList: ['b3', '5', 'b7', '9', '11'],
-    displayName: 'Minor 11th',
+    displayName: "Minör 11'li",
     romanNumeral: {
       isLowercase: true,
       postfix: '11',
@@ -172,7 +172,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Sus4]: {
     scaleDegreeList: ['4', '5'],
-    displayName: 'Suspended 4th',
+    displayName: "Asılı 4'lü (sus4)",
     romanNumeral: {
       isLowercase: false,
       postfix: 'sus',
@@ -181,7 +181,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Sus2]: {
     scaleDegreeList: ['2', '5'],
-    displayName: 'Suspended 2nd',
+    displayName: "Asılı 2'li (sus2)",
     romanNumeral: {
       isLowercase: false,
       postfix: 'sus2',
@@ -190,7 +190,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Major6th]: {
     scaleDegreeList: ['3', '5', '6'],
-    displayName: 'Major 6th',
+    displayName: "Majör 6'lı",
     romanNumeral: {
       isLowercase: false,
       postfix: '6',
@@ -199,7 +199,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Minorb6th]: {
     scaleDegreeList: ['b3', '5', 'b6'],
-    displayName: `Minor ${MusicSymbol.Flat}6th`,
+    displayName: `Minör ${MusicSymbol.Flat}6'lı`,
     romanNumeral: {
       isLowercase: true,
       postfix: 'b6',
@@ -208,7 +208,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Diminished7th]: {
     scaleDegreeList: ['b3', 'b5', 'bb7'],
-    displayName: 'Diminished 7th',
+    displayName: "Eksik 7'li",
     romanNumeral: {
       isLowercase: true,
       postfix: 'dim7',
@@ -217,7 +217,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.HalfDiminished7th]: {
     scaleDegreeList: ['b3', 'b5', 'b7'],
-    displayName: 'Half Diminished 7th',
+    displayName: "Yarım eksik 7'li",
     romanNumeral: {
       isLowercase: true,
       postfix: '7b5',
@@ -225,7 +225,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
     },
   },
   [ChordType.MinorMajor7th]: {
-    displayName: 'Minor Major 7th',
+    displayName: "Minör majör 7'li",
     scaleDegreeList: ['b3', '5', '7'],
     romanNumeral: {
       isLowercase: true,
@@ -234,7 +234,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
     },
   },
   [ChordType.MinorMajor9th]: {
-    displayName: 'Minor Major 9th',
+    displayName: "Minör majör 9'lu",
     romanNumeral: {
       isLowercase: true,
       postfix: 'M9',
@@ -243,7 +243,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
     scaleDegreeList: ['b3', '5', '7', '9'],
   },
   [ChordType.Major9th]: {
-    displayName: 'Major 9th',
+    displayName: "Majör 9'lu",
     romanNumeral: {
       isLowercase: false,
       postfix: ChordType.Major9th,
@@ -252,7 +252,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
     scaleDegreeList: ['3', '5', '7', '9'],
   },
   [ChordType.MajorAdd9]: {
-    displayName: 'Major Add 9',
+    displayName: 'Majör add9',
     romanNumeral: {
       isLowercase: false,
       postfix: 'add9',
@@ -261,7 +261,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
     scaleDegreeList: ['3', '5', '9'],
   },
   [ChordType.Major69]: {
-    displayName: 'Major 6/9',
+    displayName: 'Majör 6/9',
     romanNumeral: {
       isLowercase: false,
       postfix: '6/9',
@@ -270,7 +270,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
     scaleDegreeList: ['3', '5', '6', '9'],
   },
   [ChordType.Major611]: {
-    displayName: 'Major 6/11',
+    displayName: 'Majör 6/11',
     romanNumeral: {
       isLowercase: false,
       postfix: '6/11',
@@ -279,7 +279,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
     scaleDegreeList: ['3', '5', '6', '9', '11'],
   },
   [ChordType.MinorAdd9]: {
-    displayName: 'Minor Add 9',
+    displayName: 'Minör add9',
     romanNumeral: {
       isLowercase: true,
       postfix: 'add9',
@@ -289,7 +289,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.MajorAddSharp4]: {
     scaleDegreeList: ['3', '#4', '5'],
-    displayName: `Major Add ${MusicSymbol.Sharp}4`,
+    displayName: `Majör add${MusicSymbol.Sharp}4`,
     romanNumeral: {
       isLowercase: false,
       postfix: 'add#4',
@@ -298,7 +298,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.MinorSharp5]: {
     scaleDegreeList: ['b3', '#5'],
-    displayName: `${MusicSymbol}5`,
+    displayName: `Minör ${MusicSymbol.Sharp}5`,
     romanNumeral: {
       isLowercase: true,
       postfix: '#5',
@@ -307,7 +307,7 @@ export const chordTypeConfigMap: Record<ChordType, IChordTypeConfig> = {
   },
   [ChordType.Minor6th]: {
     scaleDegreeList: ['b3', '5', '6'],
-    displayName: 'Minor 6th',
+    displayName: "Minör 6'lı",
     romanNumeral: {
       isLowercase: true,
       postfix: '6',

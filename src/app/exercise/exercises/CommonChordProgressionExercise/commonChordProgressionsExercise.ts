@@ -78,9 +78,8 @@ export const commonChordProgressionExercise: Exercise<
   CommonChordProgressionExerciseSettings
 > = {
   id: 'commonChordProgression',
-  name: 'Common Progressions',
-  summary:
-    'Practice on recognizing the most common chord progression in popular music.',
+  name: 'Yaygın Akor Dizileri',
+  summary: 'Popüler müzikteki en yaygın akor dizilerini tanıma pratiği yap.',
   explanation: CommonChordProgressionsExplanationComponent,
   logic: (settings) => ({
     getQuestion() {
@@ -116,7 +115,7 @@ export const commonChordProgressionExercise: Exercise<
         key: 'includedProgressions',
         descriptor: (settings) => ({
           controlType: 'list-select',
-          label: 'Included Progressions',
+          label: 'Dahil edilen akor dizileri',
           allOptions: commonProgressionDescriptorList.map((progression) => {
             const chordsInCorrectAnalysis = progression.romanNumerals.map(
               (romanNumeral) =>

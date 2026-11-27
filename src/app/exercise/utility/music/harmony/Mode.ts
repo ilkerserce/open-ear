@@ -13,11 +13,11 @@ export function isMajor(mode: Mode) {
 }
 
 export const modeName: Record<Mode, string> = {
-  [Mode.Ionian]: 'Major',
-  [Mode.Dorian]: 'Dorian',
-  [Mode.Phrygian]: 'Phrygian',
-  [Mode.Lydian]: 'Lydian',
-  [Mode.Mixolydian]: 'Mixolydian',
-  [Mode.Aeolian]: 'Minor',
-  [Mode.Locrian]: 'Locrian',
+  [Mode.Ionian]: 'majör',
+  [Mode.Dorian]: 'Dor',
+  [Mode.Phrygian]: 'Frig',
+  [Mode.Lydian]: 'Lidya',
+  [Mode.Mixolydian]: 'Miksolidya',
+  [Mode.Aeolian]: 'minör',
+  [Mode.Locrian]: 'Lokriyen',
 };

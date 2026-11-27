@@ -30,7 +30,7 @@ export class ExerciseToastersDirective {
         if (state.error()) {
           return {
             text:
-              'Ooops... something went wrong! If this persists, please report a bug. Details: ' +
+              'Hay aksi... bir şeyler ters gitti! Sorun devam ederse lütfen hata bildir. Ayrıntılar: ' +
               state.error()!,
             type: 'error',
           };
@@ -62,8 +62,8 @@ export class ExerciseToastersDirective {
           message: messageRef.text,
           position: 'middle',
           color: messageRef.type === 'error' ? 'danger' : 'dark',
-          header: messageRef.type === 'error' ? 'Unexpected Error' : undefined,
-          buttons: messageRef.type === 'error' ? ['OK'] : [],
+          header: messageRef.type === 'error' ? 'Beklenmeyen hata' : undefined,
+          buttons: messageRef.type === 'error' ? ['Tamam'] : [],
         })
         .then((toaster) => {
           // can happen because of a race condition
