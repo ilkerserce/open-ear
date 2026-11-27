@@ -114,7 +114,7 @@ importers:
         specifier: ^0.31.0
         version: 0.31.3
       tone:
-        specifier: ^14.7.77
+        specifier: 14.7.77
         version: 14.7.77
       ts-fsrs:
         specifier: ^5.2.1
@@ -4697,6 +4697,7 @@ packages:
   image-size@0.5.5:
     resolution: {integrity: sha512-6TDAlDPZxUFCv+fuOkIoXT/V/f3Qbq8e37p+YOiYrUv3v9cc3/6x78VdfPgFVaB9dZYeLUfKgHRebpkm/oP2VQ==}
     engines: {node: '>=0.10.0'}
+    deprecated: Please migrate to image-size@2.x
     hasBin: true
 
   immediate@3.0.6:
