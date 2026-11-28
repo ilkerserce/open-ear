@@ -154,7 +154,8 @@
             [attr.aria-label]="'İlk denemede doğru: %' + row.accuracyPercent"
           ></ion-progress-bar>
           <div class="muted">
-            {{ row.questions }} soru · ilk denemede doğru oranı
+            {{ row.questions }} soru · ilk denemede %{{ row.accuracyPercent }}
+            doğru
           </div>
           <div class="trend">
             <ion-icon
