@@ -11,6 +11,8 @@ export class PlayerMockService implements PublicMembers<PlayerService> {
 
   async init(): Promise<void> {}
 
+  async loadInstrument(): Promise<void> {}
+
   async playMultipleParts(parts: PartToPlay[]): Promise<void> {}
 
   async playPart(noteEventList: NoteEvent[]): Promise<void> {}

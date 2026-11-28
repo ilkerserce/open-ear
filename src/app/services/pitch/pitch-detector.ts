@@ -41,6 +41,9 @@ export interface PitchDetectionResult {
   rms: number;
 }
 
+/** Minimum energy ratio between the start and the end of the buffer (0.2 ≈ a 7 dB level change). */
+const MAX_LEVEL_CHANGE_RATIO = 0.2;
+
 export class YinPitchDetector {
   readonly options: Readonly<PitchDetectorOptions>;
   private _x = new Float64Array(0);
@@ -108,6 +111,17 @@ export class YinPitchDetector {
     for (let j = 0; j < w; j++) {
       e0 += x[j] * x[j];
     }
+    // Transient gate: if the level changes a lot within the buffer (a note starting or ending,
+    // or the all-zero buffer before the first microphone data), the reference window and the
+    // lagged windows hold different signals and the difference function is meaningless - with a
+    // silent first half it is ~0 at every lag, which would look "perfectly periodic".
+    let eEnd = 0;
+    for (let j = n - w; j < n; j++) {
+      eEnd += x[j] * x[j];
+    }
+    if (Math.min(e0, eEnd) < MAX_LEVEL_CHANGE_RATIO * Math.max(e0, eEnd)) {
+      return null;
+    }
     let eTau = e0;
     d[0] = 0;
     for (let tau = 1; tau <= tauMax; tau++) {
@@ -132,23 +146,42 @@ export class YinPitchDetector {
 
     const isLocalMin = (tau: number) =>
       cmnd[tau] <= cmnd[tau - 1] && cmnd[tau] < cmnd[tau + 1];
+    /**
+     * Depth of the dip around a local minimum, interpolated between the integer lags (vertex of
+     * the parabola through τ−1, τ, τ+1). At short periods (high notes) the true period falls between
+     * two integer lags and the integer value can be much shallower than the real dip, while a
+     * multiple of the period may happen to land on an integer - comparing integer values then
+     * prefers the wrong octave.
+     */
+    const depth = (tau: number) => {
+      const a = cmnd[tau - 1];
+      const b = cmnd[tau];
+      const c = cmnd[tau + 1];
+      const curvature = a - 2 * b + c;
+      if (!(curvature > 0)) {
+        return b;
+      }
+      const vertex = b - ((a - c) * (a - c)) / (8 * curvature);
+      return vertex < 0 ? 0 : vertex;
+    };
 
     // 1. First region below the absolute threshold; take its deepest local minimum.
     let best = -1;
     for (let tau = tauMin; tau < tauMax; tau++) {
-      if (cmnd[tau] >= threshold) {
+      const narrowDip = isLocalMin(tau) && depth(tau) < threshold;
+      if (cmnd[tau] >= threshold && !narrowDip) {
         continue;
       }
       let regionBest = -1;
-      while (tau < tauMax && cmnd[tau] < threshold) {
+      do {
         if (
           isLocalMin(tau) &&
-          (regionBest < 0 || cmnd[tau] < cmnd[regionBest])
+          (regionBest < 0 || depth(tau) < depth(regionBest))
         ) {
           regionBest = tau;
         }
         tau++;
-      }
+      } while (tau < tauMax && cmnd[tau] < threshold);
       // A region without an interior minimum is the tail of a dip below tauMin (too high to detect)
       if (regionBest >= 0) {
         best = regionBest;
@@ -160,8 +193,8 @@ export class YinPitchDetector {
     if (best < 0) {
       let globalMin = Infinity;
       for (let tau = tauMin; tau < tauMax; tau++) {
-        if (isLocalMin(tau) && cmnd[tau] < globalMin) {
-          globalMin = cmnd[tau];
+        if (isLocalMin(tau) && depth(tau) < globalMin) {
+          globalMin = depth(tau);
         }
       }
       if (!(globalMin <= maxAperiodicity)) {
@@ -169,7 +202,7 @@ export class YinPitchDetector {
       }
       const tolerance = globalMin * 1.15 + 0.02;
       for (let tau = tauMin; tau < tauMax; tau++) {
-        if (isLocalMin(tau) && cmnd[tau] <= tolerance) {
+        if (isLocalMin(tau) && depth(tau) <= tolerance) {
           best = tau;
           break;
         }
@@ -181,21 +214,22 @@ export class YinPitchDetector {
 
     // 3. Guard against "octave too high": if twice the period is much more periodic, the true period
     // is the longer one (happens when even harmonics dominate and odd ones are weak).
-    while (cmnd[best] > 0.02 && 2 * best + 2 < tauMax) {
+    while (depth(best) > 0.02 && 2 * best + 2 < tauMax) {
       let doubled = -1;
       for (let tau = 2 * best - 2; tau <= 2 * best + 2; tau++) {
-        if (isLocalMin(tau) && (doubled < 0 || cmnd[tau] < cmnd[doubled])) {
+        if (isLocalMin(tau) && (doubled < 0 || depth(tau) < depth(doubled))) {
           doubled = tau;
         }
       }
-      if (doubled >= 0 && cmnd[doubled] < cmnd[best] * 0.2) {
+      if (doubled >= 0 && depth(doubled) < depth(best) * 0.2) {
         best = doubled;
       } else {
         break;
       }
     }
 
-    if (cmnd[best] > maxAperiodicity) {
+    const bestDepth = depth(best);
+    if (bestDepth > maxAperiodicity) {
       return null;
     }
 
@@ -203,14 +237,15 @@ export class YinPitchDetector {
     // If an integer fraction of the chosen lag below tauMin is just as periodic, the real pitch is
     // out of range: report nothing rather than a wrong octave. (A merely "fairly periodic" short lag
     // is normal for tones with a strong 2nd harmonic and must not be rejected.)
-    const asPeriodic = Math.max(cmnd[best] * 2, cmnd[best] + 0.03);
+    const asPeriodic = Math.max(bestDepth * 2, bestDepth + 0.05);
     for (let divisor = 2; best / divisor >= 2; divisor++) {
       const candidate = Math.round(best / divisor);
-      if (candidate >= tauMin) {
+      if (candidate - 1 >= tauMin) {
         continue;
       }
-      for (let tau = Math.max(2, candidate - 1); tau <= candidate + 1; tau++) {
-        if (cmnd[tau] < asPeriodic && isLocalMin(tau)) {
+      const last = Math.min(candidate + 1, tauMin - 1);
+      for (let tau = Math.max(2, candidate - 1); tau <= last; tau++) {
+        if (isLocalMin(tau) && depth(tau) < asPeriodic) {
           return null;
         }
       }
@@ -219,7 +254,7 @@ export class YinPitchDetector {
     // 4. Sub-sample refinement: least-squares parabola through the raw difference function around
     // the minimum (its true minimum is exactly at the period). For long periods the dip is wide,
     // so for noisy input a wider fit averages the noise out; clean input uses the classic 3-point fit.
-    let k = cmnd[best] < 0.05 ? 1 : Math.max(1, Math.floor(best / 20));
+    let k = bestDepth < 0.05 ? 1 : Math.max(1, Math.floor(best / 20));
     k = Math.min(k, best - 1, tauMax - best);
     let sumY = 0;
     let sumTY = 0;
@@ -248,7 +283,7 @@ export class YinPitchDetector {
       return null;
     }
 
-    const clarity = Math.min(1, Math.max(0, 1 - cmnd[best]));
+    const clarity = Math.min(1, Math.max(0, 1 - bestDepth));
     return { frequency, clarity, rms };
   }
 

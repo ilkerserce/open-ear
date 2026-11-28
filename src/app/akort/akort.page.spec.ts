@@ -120,6 +120,31 @@ describe('AkortPage', () => {
     expect(help).toContain('Ayarlar > Safari > Mikrofon');
   });
 
+  it('does not show an old error again when the page is re-entered', async () => {
+    getUserMedia.and.rejectWith(new DOMException('no', 'NotAllowedError'));
+    click('toggle');
+    await settle(100);
+    expect(text('mic-error')).toBeTruthy();
+    fixture.componentInstance.ionViewWillLeave();
+    fixture.componentInstance.ionViewWillEnter();
+    fixture.detectChanges();
+    expect(text('mic-error')).toBeUndefined();
+  });
+
+  it('label matches the shown number; screen readers only hear note/status changes', async () => {
+    oscillator.frequency.value = 440 * Math.pow(2, 5.4 / 1200); // shown as +5 -> must say "Tam"
+    click('toggle');
+    await settle(800);
+    expect(text('status')).toContain('Tam');
+    expect(text('status')).toContain('(+5 sent)');
+    expect(text('announcement')).toBe('La, Tam');
+    const liveRegions = (fixture.nativeElement as HTMLElement).querySelectorAll(
+      '[aria-live]',
+    );
+    expect(liveRegions.length).toBe(1);
+    expect(liveRegions[0].getAttribute('data-test')).toBe('announcement');
+  });
+
   it('releases the microphone when leaving the page', async () => {
     click('toggle');
     await settle(300);

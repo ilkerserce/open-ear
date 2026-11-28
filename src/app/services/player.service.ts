@@ -46,17 +46,26 @@ export type PartToPlay = {
 };
 
 function getFileArrayBuffer(url: string): Promise<ArrayBuffer> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open('GET', url, true);
     request.responseType = 'blob';
     request.onload = function () {
+      if (request.status >= 400) {
+        reject(new Error(`Could not load ${url}: HTTP ${request.status}`));
+        return;
+      }
       const reader = new FileReader();
       reader.readAsArrayBuffer(request.response);
       reader.onload = function (e) {
         resolve(e.target?.result as ArrayBuffer);
       };
+      reader.onerror = () => reject(reader.error);
     };
+    // without these a network error would leave the promise (and anything awaiting it) pending forever
+    request.onerror = () => reject(new Error(`Could not load ${url}`));
+    request.ontimeout = request.onerror;
+    request.onabort = request.onerror;
     request.send();
   });
 }
@@ -118,11 +127,9 @@ export class PlayerService {
         // <base href> göre çözülür; uygulama /open-ear/ gibi bir alt adreste de çalışır.
         getFileArrayBuffer(
           new URL(samplesPaths[nodeName], document.baseURI).href,
-        ).then(
-          (arrayBuffer) => {
-            audioCtx.decodeAudioData(arrayBuffer, resolve, reject);
-          },
-        );
+        ).then((arrayBuffer) => {
+          audioCtx.decodeAudioData(arrayBuffer, resolve, reject);
+        }, reject);
       });
     }
     return sampleMap;
@@ -238,6 +245,13 @@ export class PlayerService {
     this._onPartFinished$Set.clear();
   }
 
+  /** Loads (downloads and decodes) an instrument's samples ahead of time. Rejects on network errors. */
+  async loadInstrument(
+    name: InstrumentName = DEFAULT_INSTRUMENT_NAME,
+  ): Promise<void> {
+    await this._loadInstrument(name);
+  }
+
   private async _loadInstrument(name: InstrumentName) {
     await this._doneLoadingInstrumentPromise;
     let instrument = this._instrumentMap.get(name);
@@ -247,7 +261,8 @@ export class PlayerService {
     }
 
     const samplesPromise = PlayerService._getSampleMap(name);
-    this._doneLoadingInstrumentPromise = samplesPromise;
+    // a failed load must not block every later load: the next call simply tries again
+    this._doneLoadingInstrumentPromise = samplesPromise.catch(() => undefined);
     this._isReady = false;
     instrument = new Sampler({
       urls: await samplesPromise,

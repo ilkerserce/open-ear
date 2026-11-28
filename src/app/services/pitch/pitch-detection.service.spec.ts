@@ -1,6 +1,8 @@
+import { NgZone } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   MIC_CONSTRAINTS,
+  MIN_READING_CONFIDENCE,
   PITCH_AUDIO_CONTEXT,
   PITCH_MEDIA_DEVICES,
   PitchAudioContext,
@@ -162,8 +164,15 @@ describe('PitchDetectionService', () => {
     expect(raw.length).toBeLessThanOrEqual(30);
     const heard = raw.filter((r): r is PitchReading => !!r);
     expect(heard.length).toBeGreaterThan(raw.length * 0.7);
-    expect(heard.every((r) => r.letterName === 'A4')).toBeTrue();
-    expect(smoothed.some((r) => r?.letterName === 'A4')).toBeTrue();
+    const stray = raw
+      .map((r, i) =>
+        r && r.letterName !== 'A4'
+          ? `#${i} ${r.letterName} ${r.frequency.toFixed(1)} c=${r.confidence.toFixed(2)} rms=${r.rms.toFixed(3)}`
+          : null,
+      )
+      .filter((x) => x);
+    expect(stray.length).withContext(stray.join(' | ')).toBe(0);
+    expect(smoothed.map((r) => r?.letterName ?? null)).toContain('A4');
     expect(smoothed[smoothed.length - 1]).toBeNull(); // stop() clears the reading
   });
 
@@ -217,14 +226,112 @@ describe('PitchDetectionService', () => {
     ).toBeTrue();
   });
 
-  it('stops when the page is hidden (e.g. phone locked, app switched)', async () => {
+  it('stops by itself when the page is hidden (phone locked, app switched) and says why', async () => {
     const service = setup(() => ({ getUserMedia: mic.getUserMedia }));
     await service.start();
     window.dispatchEvent(new Event('pagehide'));
-    expect(service.status()).toBe('idle');
+    expect(service.status()).toBe('error');
+    expect(service.error()).toBe('interrupted');
+    expect(service.isListening()).toBeFalse();
     expect(
       mic.destination.stream.getTracks().every((t) => t.readyState === 'ended'),
     ).toBeTrue();
+    // stop() / clearError() reset it, e.g. when the page is shown again
+    service.clearError();
+    expect(service.status()).toBe('idle');
+    expect(service.error()).toBeNull();
+  });
+
+  it('reports a disconnected microphone', async () => {
+    const service = setup(() => ({ getUserMedia: mic.getUserMedia }));
+    await service.start();
+    mic.destination.stream
+      .getAudioTracks()
+      .forEach((t) => t.dispatchEvent(new Event('ended')));
+    expect(service.status()).toBe('error');
+    expect(service.error()).toBe('disconnected');
+  });
+
+  it('fails with audio-blocked if the audio system cannot be started (no tap, iOS interruption)', async () => {
+    const suspended = {
+      sampleRate: 48000,
+      state: 'suspended',
+      destination: null,
+      resume: () => new Promise<void>(() => undefined), // never settles, like a blocked context
+      createMediaStreamSource: () => {
+        throw new Error('must not be reached');
+      },
+      createAnalyser: () => {
+        throw new Error('must not be reached');
+      },
+      createGain: () => {
+        throw new Error('must not be reached');
+      },
+    } as unknown as PitchAudioContext;
+    const service = setup(
+      () => ({ getUserMedia: mic.getUserMedia }),
+      () => suspended,
+    );
+    expect(await service.start()).toBeFalse();
+    expect(service.error()).toBe('audio-blocked');
+    expect(
+      mic.destination.stream.getTracks().every((t) => t.readyState === 'ended'),
+    ).toBeTrue();
+  });
+
+  it('stops with "interrupted" when the audio system gets suspended while listening', async () => {
+    const service = setup(() => ({ getUserMedia: mic.getUserMedia }));
+    await service.start();
+    await analysisContext.suspend();
+    await wait(1500);
+    expect(service.status()).toBe('error');
+    expect(service.error()).toBe('interrupted');
+  });
+
+  it('timestamps readings at capture time; raw readings are never held', async () => {
+    const service = setup(() => ({ getUserMedia: mic.getUserMedia }));
+    const raw: PitchReading[] = [];
+    const sub = service.rawReading$.subscribe((r) => r && raw.push(r));
+    await service.start();
+    await wait(600);
+    sub.unsubscribe();
+    service.stop();
+    expect(raw.length).toBeGreaterThan(5);
+    expect(raw.every((r) => !r.held)).toBeTrue();
+    for (let i = 1; i < raw.length; i++) {
+      expect(raw[i].timestamp).toBeGreaterThan(raw[i - 1].timestamp);
+    }
+    expect(raw[raw.length - 1].timestamp).toBeLessThanOrEqual(
+      performance.now(),
+    );
+    expect(raw.every((r) => r.confidence >= MIN_READING_CONFIDENCE)).toBeTrue();
+  });
+
+  it('emits everything inside the Angular zone', async () => {
+    const service = setup(() => ({ getUserMedia: mic.getUserMedia }));
+    const zones: boolean[] = [];
+    const sub = service.rawReading$.subscribe(() =>
+      zones.push(NgZone.isInAngularZone()),
+    );
+    mic.silence(); // silent frames too
+    await service.start();
+    await wait(300);
+    sub.unsubscribe();
+    service.stop();
+    expect(zones.length).toBeGreaterThan(3);
+    expect(zones.every((z) => z)).toBeTrue();
+  });
+
+  it('stop() clears a previous error', async () => {
+    const service = setup(() => ({
+      getUserMedia: () =>
+        Promise.reject(new DOMException('denied', 'NotAllowedError')),
+    }));
+    await service.start();
+    expect(service.error()).toBe('denied');
+    service.stop();
+    expect(service.error()).toBeNull();
+    expect(service.status()).toBe('idle');
   });
 
   it('reports a denied permission', async () => {

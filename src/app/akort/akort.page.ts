@@ -10,7 +10,6 @@ import {
   SelfTestNoteResult,
   TunerSelfTestService,
 } from '../services/pitch/tuner-self-test.service';
-import { PlayerService } from '../services/player.service';
 
 const STATUS_TEXT: Record<TuningStatus, { label: string; hint: string }> = {
   flat: { label: 'Pes', hint: 'Ses biraz düşük' },
@@ -52,11 +51,35 @@ const MIC_ERROR_TEXT: Record<MicErrorKind, { title: string; body: string[] }> =
         'Başka bir uygulama (örneğin bir arama ya da ses kaydı) mikrofonu kullanıyor olabilir. Onu kapatıp tekrar dene.',
       ],
     },
+    'audio-blocked': {
+      title: 'Ses sistemi başlatılamadı',
+      body: [
+        "Başlat'a tekrar dokun. Bir arama sürüyorsa ya da başka bir uygulama sesi kullanıyorsa önce onu kapat.",
+      ],
+    },
+    interrupted: {
+      title: 'Dinleme durdu',
+      body: [
+        "Uygulamadan çıkıldığı ya da ses kesildiği için mikrofon kapatıldı. Devam etmek için Başlat'a dokun.",
+      ],
+    },
+    disconnected: {
+      title: 'Mikrofon bağlantısı kesildi',
+      body: [
+        "Mikrofon artık kullanılamıyor (örneğin kulaklık çıkarıldı). Başlat'a tekrar dokun.",
+      ],
+    },
     unknown: {
       title: 'Mikrofon açılamadı',
       body: ['Sayfayı yenileyip tekrar dene.'],
     },
   };
+
+/** "+12", "−7", "0" */
+function formatCents(cents: number): string {
+  const rounded = Math.round(cents);
+  return rounded > 0 ? `+${rounded}` : rounded < 0 ? `−${-rounded}` : '0';
+}
 
 @Component({
   selector: 'app-akort',
@@ -68,15 +91,19 @@ const MIC_ERROR_TEXT: Record<MicErrorKind, { title: string; body: string[] }> =
 export class AkortPage implements OnDestroy {
   readonly pitch = inject(PitchDetectionService);
   readonly selfTest = inject(TunerSelfTestService);
-  private readonly _player = inject(PlayerService);
   // iOS mode shows a text next to the back icon (defaults to English "Back")
   readonly backButtonText =
     inject(Config).get('mode') === 'ios' ? 'Geri' : null;
 
   readonly reading = this.pitch.reading;
-  readonly tuning = computed(() => {
+  readonly roundedCents = computed(() => {
     const reading = this.reading();
-    return reading ? tuningStatus(reading.cents) : null;
+    return reading ? Math.round(reading.cents) : null;
+  });
+  /** Judged on the rounded value, so the label always matches the number shown. */
+  readonly tuning = computed(() => {
+    const cents = this.roundedCents();
+    return cents === null ? null : tuningStatus(cents);
   });
   readonly statusText = computed(() => {
     const tuning = this.tuning();
@@ -92,17 +119,19 @@ export class AkortPage implements OnDestroy {
         return "Başlat'a dokun, sonra bir nota çal ya da söyle.";
     }
   });
-  readonly roundedCents = computed(() => {
-    const reading = this.reading();
-    return reading ? Math.round(reading.cents) : null;
-  });
   /** Deviation as shown to the user, e.g. "+12", "−7", "0". */
   readonly centsText = computed(() => {
     const cents = this.roundedCents();
-    if (cents === null) {
-      return '';
-    }
-    return cents > 0 ? `+${cents}` : cents < 0 ? `−${-cents}` : '0';
+    return cents === null ? '' : formatCents(cents);
+  });
+  /**
+   * For screen readers: changes only when the note or the Pes/Tam/Tiz status changes, not on
+   * every analysis.
+   */
+  readonly announcement = computed(() => {
+    const reading = this.reading();
+    const status = this.statusText();
+    return reading && status ? `${reading.turkishName}, ${status.label}` : '';
   });
   /** Needle position, 0% = −50 cents, 50% = in tune, 100% = +50 cents. */
   readonly needlePercent = computed(() => {
@@ -115,8 +144,26 @@ export class AkortPage implements OnDestroy {
     return error ? MIC_ERROR_TEXT[error] : null;
   });
   readonly selfTestSummary = computed(() => {
-    if (this.selfTest.state() !== 'done') {
-      return null;
+    switch (this.selfTest.state()) {
+      case 'mic-error':
+        return {
+          ok: false,
+          text: 'Test için mikrofon gerekiyor. Yukarıdaki açıklamaya göz at.',
+        };
+      case 'mic-lost':
+        return {
+          ok: false,
+          text: 'Test yarıda kaldı: mikrofon kapandı (örneğin uygulamadan çıkıldı ya da mikrofon bağlantısı kesildi). Tekrar dene.',
+        };
+      case 'error':
+        return {
+          ok: false,
+          text: 'Test tamamlanamadı: piyano sesleri yüklenemedi ya da çalınamadı. İnternet bağlantını kontrol edip tekrar dene.',
+        };
+      case 'done':
+        break;
+      default:
+        return null;
     }
     const results = this.selfTest.results();
     if (results.every((r) => r.outcome === 'correct')) {
@@ -136,21 +183,22 @@ export class AkortPage implements OnDestroy {
       text: 'Bazı notalar doğru duyulmadı. Sesi biraz daha açıp sessiz bir yerde tekrar dene.',
     };
   });
-  /** A method (not computed): PlayerService.isReady is not a signal. */
-  selfTestProgress(): string | null {
-    const index = this.selfTest.currentIndex();
+  readonly selfTestProgress = computed(() => {
     if (this.selfTest.state() !== 'running') {
       return null;
     }
-    if (index < 0) {
-      return 'Mikrofon açılıyor…';
+    switch (this.selfTest.phase()) {
+      case 'loading':
+        return 'Piyano sesleri yükleniyor, ilk seferde biraz sürebilir…';
+      case 'playing': {
+        const index = this.selfTest.currentIndex();
+        const note = this.selfTest.notes[Math.max(0, index)];
+        return `Çalınıyor: ${note.turkishName} (${note.letterName}) – ${index + 1}/${this.selfTest.notes.length}`;
+      }
+      default:
+        return 'Mikrofon açılıyor…';
     }
-    if (index === 0 && !this._player.isReady) {
-      return 'Piyano sesleri yükleniyor, ilk seferde biraz sürebilir…';
-    }
-    const note = this.selfTest.notes[index];
-    return `Çalınıyor: ${note.turkishName} (${note.letterName}) – ${index + 1}/${this.selfTest.notes.length}`;
-  }
+  });
 
   toggleListening(): void {
     if (
@@ -174,7 +222,16 @@ export class AkortPage implements OnDestroy {
       case 'correct':
         return 'Doğru duyuldu';
       case 'wrong':
-        return `Yanlış: ${result.heard!.turkishName} (${result.heard!.letterName}) duyuldu`;
+        switch (result.reason) {
+          case 'wrong-note':
+            return `Yanlış: ${result.heard!.turkishName} (${result.heard!.letterName}) duyuldu`;
+          case 'off-pitch':
+            return `Yanlış: nota doğru ama ses ${formatCents(result.cents!)} sent kaymış duyuldu (en fazla ±20 olmalı)`;
+          case 'unsteady':
+            return 'Yanlış: ses kararsız duyuldu';
+          default:
+            return 'Yanlış: ses net duyulamadı';
+        }
       case 'not-heard':
         return 'Duyulmadı';
     }
@@ -186,6 +243,11 @@ export class AkortPage implements OnDestroy {
       : result.outcome === 'wrong'
         ? 'close-circle'
         : 'help-circle';
+  }
+
+  ionViewWillEnter(): void {
+    // don't greet the user with an old error from a previous visit
+    this.pitch.clearError();
   }
 
   ionViewWillLeave(): void {

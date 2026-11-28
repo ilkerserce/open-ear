@@ -10,18 +10,41 @@ import {
 import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import * as Tone from 'tone';
 import { FrequencyNoteInfo, frequencyToNoteInfo } from './note-naming';
-import { PitchDetectionResult, YinPitchDetector } from './pitch-detector';
+import {
+  DEFAULT_PITCH_DETECTOR_OPTIONS,
+  PitchDetectionResult,
+  YinPitchDetector,
+} from './pitch-detector';
 import { PitchSmoother } from './pitch-smoother';
 
-/** One live pitch reading. */
+/** One pitch reading. */
 export interface PitchReading extends FrequencyNoteInfo {
-  /** 0..1, how clearly periodic the sound is (1 = perfect). */
+  /**
+   * 0..1, how clearly periodic the sound was. Readings are only produced at
+   * {@link MIN_READING_CONFIDENCE} (0.6) or above; consumers that judge (e.g. "was the right note
+   * sung?") should ignore readings below {@link RECOMMENDED_MIN_CONFIDENCE} (0.8).
+   */
   confidence: number;
-  /** Input level (RMS) of the analysed buffer. */
+  /** Input level (RMS) of the analysed audio, 0..1. */
   rms: number;
-  /** performance.now() of the analysis. */
+  /**
+   * performance.now() at the moment the analysed audio was captured. The analysis window covers
+   * the ~43 ms of audio that END at this time.
+   */
   timestamp: number;
+  /**
+   * Smoothed readings only: true while a short dropout (≤ 3 frames, ~120 ms) is bridged. A held
+   * reading repeats the last real value and keeps that value's timestamp. Always false in
+   * {@link PitchDetectionService.rawReading$}.
+   */
+  held: boolean;
 }
+
+/** Lowest confidence a reading can have (the detector rejects anything less periodic). */
+export const MIN_READING_CONFIDENCE =
+  1 - DEFAULT_PITCH_DETECTOR_OPTIONS.maxAperiodicity;
+/** Confidence above which a reading is trustworthy enough to judge with. */
+export const RECOMMENDED_MIN_CONFIDENCE = 0.8;
 
 export type MicStatus = 'idle' | 'starting' | 'listening' | 'error';
 
@@ -36,6 +59,12 @@ export type MicErrorKind =
   | 'no-device'
   /** The microphone exists but could not be opened (often in use by another app). */
   | 'busy'
+  /** The audio system did not start (not called from a tap, or blocked e.g. by a phone call). */
+  | 'audio-blocked'
+  /** Listening was stopped because the page was hidden / the app left, or audio was interrupted. */
+  | 'interrupted'
+  /** The microphone went away while listening (unplugged, permission revoked). */
+  | 'disconnected'
   | 'unknown';
 
 /** The subset of a (standardized-)AudioContext the service needs. */
@@ -94,18 +123,40 @@ export const MIC_CONSTRAINTS: MediaStreamConstraints = {
 
 /** ~25 analyses per second. */
 export const ANALYSIS_INTERVAL_MS = 40;
+/** How long the audio system may stay suspended/interrupted while listening before we give up. */
+const MAX_SUSPENDED_MS = 1000;
+
+type Session = {
+  context: PitchAudioContext;
+  stream: MediaStream;
+  nodes: PitchAudioNode[];
+  analyser: PitchAnalyserNode;
+  buffer: Float32Array;
+  decimated: Float32Array | null;
+  sampleRate: number;
+  intervalId: ReturnType<typeof setInterval>;
+  suspendedSince: number | null;
+  removeListeners: () => void;
+};
 
 /**
  * Owns the microphone, the analyser node and the analysis loop.
  *
- * Usage:
  * ```ts
  * const pitch = inject(PitchDetectionService);
- * // in a click/tap handler (required on iOS):
- * const ok = await pitch.start();
- * // template: pitch.reading()?.turkishName; or code: pitch.reading$.subscribe(...)
- * pitch.stop(); // always call when leaving the page (ngOnDestroy / ionViewWillLeave)
+ * // in a click/tap handler (required on iOS) - call it synchronously, before any await:
+ * const ok = await pitch.start();       // false: see pitch.error(), or stop() was called meanwhile
+ * pitch.reading()                       // smoothed, for display
+ * pitch.rawReading$.subscribe(r => ...) // every analysis, for judging
+ * pitch.stop();                         // always when leaving the page (ionViewWillLeave / ngOnDestroy)
  * ```
+ *
+ * Threading: every signal and observable of this service is updated inside the Angular zone,
+ * once per analysis (~25×/s) while listening.
+ *
+ * The service stops by itself (status 'error', with an error kind) when the page is hidden
+ * ('interrupted'), the microphone disappears ('disconnected') or the audio system stays
+ * suspended for more than a second ('interrupted').
  */
 @Injectable({
   providedIn: 'root',
@@ -124,30 +175,25 @@ export class PitchDetectionService implements OnDestroy {
   /** 'idle' | 'starting' | 'listening' | 'error' */
   readonly status = this._status.asReadonly();
   readonly isListening = computed(() => this._status() === 'listening');
-  /** Why the last start() failed (null if it did not). */
+  /** Why listening failed or stopped by itself; null otherwise. Cleared by start()/stop()/clearError(). */
   readonly error = this._error.asReadonly();
-  /** Smoothed live reading for display; null when nothing clear is heard. */
+  /**
+   * Smoothed reading for display (median of the last 5 analyses; a note is only shown once 2
+   * frames agree; dropouts up to ~120 ms are bridged with `held: true`). null = nothing clear.
+   */
   readonly reading = this._reading.asReadonly();
-  /** Same as {@link reading}, as an observable (emits on every analysis that changes it). */
+  /** Same as {@link reading}, as an observable (emits once per analysis while listening). */
   readonly reading$: Observable<PitchReading | null> =
     this._reading$.asObservable();
   /**
-   * Unsmoothed result of every single analysis (~25/s), null = no clear pitch in that frame.
-   * Useful for exercises that want their own decision logic (e.g. "was the note held for 1 s?").
+   * Unsmoothed result of every single analysis (~25/s, null = no clear pitch in that frame).
+   * Use this for exercises with their own decision logic; filter on
+   * `confidence >= RECOMMENDED_MIN_CONFIDENCE` and use `timestamp` for timing.
    */
   readonly rawReading$: Observable<PitchReading | null> =
     this._rawReading$.asObservable();
 
-  private _session: {
-    stream: MediaStream;
-    nodes: PitchAudioNode[];
-    analyser: PitchAnalyserNode;
-    buffer: Float32Array;
-    decimated: Float32Array | null;
-    sampleRate: number;
-    intervalId: ReturnType<typeof setInterval>;
-    removeListeners: () => void;
-  } | null = null;
+  private _session: Session | null = null;
   private _startPromise: Promise<boolean> | null = null;
   private _generation = 0;
   private readonly _detector = new YinPitchDetector();
@@ -161,7 +207,7 @@ export class PitchDetectionService implements OnDestroy {
   /**
    * Opens the microphone and starts analysing. MUST be called from a user gesture (tap/click):
    * iOS only unlocks audio inside one. Safe to call repeatedly. Resolves true when listening;
-   * false if it failed (see {@link error}) or stop() was called meanwhile.
+   * false if it failed (see {@link error}) or stop() was called meanwhile (error stays null).
    */
   start(): Promise<boolean> {
     if (this._session) {
@@ -178,12 +224,19 @@ export class PitchDetectionService implements OnDestroy {
     return this._startPromise;
   }
 
-  /** Releases the microphone and all audio nodes. Safe to call at any time. */
+  /** Releases the microphone and all audio nodes, clears any error. Safe to call at any time. */
   stop(): void {
     this._generation++;
     this._startPromise = null;
     this._teardown();
-    if (this._status() !== 'error') {
+    this._error.set(null);
+    this._status.set('idle');
+  }
+
+  /** Forgets a previous error (e.g. when the page is shown again). No effect while listening. */
+  clearError(): void {
+    if (this._status() === 'error') {
+      this._error.set(null);
       this._status.set('idle');
     }
   }
@@ -230,6 +283,11 @@ export class PitchDetectionService implements OnDestroy {
       stopTracks(stream);
       return false;
     }
+    if (isPageHidden()) {
+      // the user left the app while the permission prompt was open
+      stopTracks(stream);
+      return this._fail('interrupted');
+    }
 
     // resume() never settles if the browser still blocks audio (start() not called from a tap);
     // don't hang in 'starting' because of that.
@@ -240,6 +298,12 @@ export class PitchDetectionService implements OnDestroy {
     if (generation !== this._generation) {
       stopTracks(stream);
       return false;
+    }
+    if (context.state !== 'running') {
+      // suspended (no user gesture) or 'interrupted' (iOS, e.g. a phone call): the analyser would
+      // only ever see silence
+      stopTracks(stream);
+      return this._fail('audio-blocked');
     }
 
     try {
@@ -256,7 +320,7 @@ export class PitchDetectionService implements OnDestroy {
   private _createSession(
     context: PitchAudioContext,
     stream: MediaStream,
-  ): NonNullable<PitchDetectionService['_session']> {
+  ): Session {
     // ~43-46 ms of audio: enough for 2 periods of 60 Hz, cheap enough for phones.
     // High-rate devices (88.2/96 kHz) read twice as many samples and analyse them decimated by 2.
     const decimate = context.sampleRate > 50000;
@@ -275,16 +339,15 @@ export class PitchDetectionService implements OnDestroy {
 
     this._smoother.reset();
 
-    const onTrackEnded = () => {
-      // microphone unplugged or permission revoked
-      this._zone.run(() => this.stop());
-    };
+    const onTrackEnded = () =>
+      this._zone.run(() => this._stopWithError('disconnected'));
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        this._zone.run(() => this.stop());
+      if (isPageHidden()) {
+        this._zone.run(() => this._stopWithError('interrupted'));
       }
     };
-    const onPageHide = () => this._zone.run(() => this.stop());
+    const onPageHide = () =>
+      this._zone.run(() => this._stopWithError('interrupted'));
     const tracks = stream.getAudioTracks();
     tracks.forEach((track) => track.addEventListener('ended', onTrackEnded));
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -295,6 +358,7 @@ export class PitchDetectionService implements OnDestroy {
     );
 
     return {
+      context,
       stream,
       nodes: [source, analyser, mute],
       analyser,
@@ -302,6 +366,7 @@ export class PitchDetectionService implements OnDestroy {
       decimated: decimate ? new Float32Array(fftSize / 2) : null,
       sampleRate: decimate ? context.sampleRate / 2 : context.sampleRate,
       intervalId,
+      suspendedSince: null,
       removeListeners: () => {
         tracks.forEach((track) =>
           track.removeEventListener('ended', onTrackEnded),
@@ -317,6 +382,18 @@ export class PitchDetectionService implements OnDestroy {
     if (!session) {
       return;
     }
+    const capturedAt = performance.now();
+
+    if (session.context.state !== 'running') {
+      session.suspendedSince ??= capturedAt;
+      if (capturedAt - session.suspendedSince > MAX_SUSPENDED_MS) {
+        this._zone.run(() => this._stopWithError('interrupted'));
+        return;
+      }
+    } else {
+      session.suspendedSince = null;
+    }
+
     session.analyser.getFloatTimeDomainData(session.buffer);
     let input = session.buffer;
     if (session.decimated) {
@@ -327,21 +404,25 @@ export class PitchDetectionService implements OnDestroy {
       input = out;
     }
     const raw = this._detector.detect(input, session.sampleRate);
-    const smoothed = this._smoother.push(raw);
-    const timestamp = performance.now();
-    const rawReading = raw ? toReading(raw, timestamp) : null;
-    const reading = smoothed ? toReading(smoothed, timestamp) : null;
+    const smoothed = this._smoother.push(raw, capturedAt);
+    const rawReading = raw ? toReading(raw, capturedAt, false) : null;
+    const reading = smoothed
+      ? toReading(smoothed, smoothed.timestamp, smoothed.held)
+      : null;
 
-    if (!rawReading && !reading && !this._reading()) {
-      // silence and nothing displayed: no need to wake Angular up
-      this._rawReading$.next(null);
-      return;
-    }
     this._zone.run(() => {
       this._rawReading$.next(rawReading);
       this._reading.set(reading);
       this._reading$.next(reading);
     });
+  }
+
+  private _stopWithError(kind: MicErrorKind): void {
+    if (!this._session) {
+      return;
+    }
+    this._generation++;
+    this._fail(kind);
   }
 
   private _fail(kind: MicErrorKind): false {
@@ -377,13 +458,21 @@ export class PitchDetectionService implements OnDestroy {
 function toReading(
   result: PitchDetectionResult,
   timestamp: number,
+  held: boolean,
 ): PitchReading {
   return {
     ...frequencyToNoteInfo(result.frequency),
     confidence: result.clarity,
     rms: result.rms,
     timestamp,
+    held,
   };
+}
+
+function isPageHidden(): boolean {
+  return (
+    typeof document !== 'undefined' && document.visibilityState === 'hidden'
+  );
 }
 
 function delay(ms: number): Promise<void> {

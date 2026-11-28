@@ -157,6 +157,134 @@ describe('YinPitchDetector', () => {
     }
   });
 
+  describe('note onsets and endings (part of the window is silent)', () => {
+    it('never reports a confident wrong note', () => {
+      const detector = new YinPitchDetector();
+      const wrong: string[] = [];
+      let checked = 0;
+      for (const sampleRate of SAMPLE_RATES) {
+        for (const frequency of [
+          82.41, 110, 196, 261.63, 440, 659.26, 987.77,
+        ]) {
+          for (const amplitudes of [[1], [1, 0.6], [1, 0.6, 0.4, 0.3, 0.2]]) {
+            const tone = harmonicTone(
+              frequency,
+              sampleRate,
+              2048,
+              amplitudes,
+              3,
+            );
+            for (let edge = 64; edge < 2048; edge += 64) {
+              for (const kind of ['onset', 'ending'] as const) {
+                const buffer = Float32Array.from(tone, (v, i) =>
+                  (kind === 'onset' ? i >= edge : i < edge) ? 0.3 * v : 0,
+                );
+                const result = detector.detect(buffer, sampleRate);
+                checked++;
+                if (
+                  result &&
+                  Math.abs(centsBetween(result.frequency, frequency)) > 50
+                ) {
+                  wrong.push(
+                    `${kind} ${frequency} Hz @${sampleRate} edge ${edge}: ${result.frequency.toFixed(1)} Hz c=${result.clarity.toFixed(2)}`,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+      expect(checked).toBeGreaterThan(1000);
+      expect(wrong.length).withContext(wrong.slice(0, 12).join(' | ')).toBe(0);
+    });
+  });
+
+  describe('top of the range (short periods, few samples per period)', () => {
+    const fullBandSaw = Array.from({ length: 30 }, (_, k) => 1 / (k + 1));
+    const timbres: [string, number[]][] = [
+      ['sine', [1]],
+      ['harmonic-rich', [1, 0.6, 0.4, 0.3, 0.2, 0.15, 0.1]],
+      ['strong 2nd harmonic', [0.3, 1, 0.2]],
+      ['full-band sawtooth', fullBandSaw],
+    ];
+
+    it('regressions from review: 1492 Hz rich @44.1k, 1242 Hz strong 2nd', () => {
+      const rich = detectPitch(
+        harmonicTone(1492, 44100, 2048, timbres[1][1], 1),
+        44100,
+      );
+      expect(Math.abs(centsBetween(rich!.frequency, 1492))).toBeLessThan(3);
+      for (const sampleRate of SAMPLE_RATES) {
+        const second = detectPitch(
+          harmonicTone(1242, sampleRate, 2048, timbres[2][1], 1),
+          sampleRate,
+        );
+        expect(Math.abs(centsBetween(second!.frequency, 1242))).toBeLessThan(3);
+      }
+    });
+
+    for (const sampleRate of SAMPLE_RATES) {
+      for (const [timbreName, amplitudes] of timbres) {
+        it(`${timbreName} @ ${sampleRate} Hz, 1000–1500 Hz in 7-cent steps: right octave, within ±3 cents (±4 full-band saw)`, () => {
+          const detector = new YinPitchDetector();
+          for (let f = 1000; f <= 1500; f *= Math.pow(2, 7 / 1200)) {
+            for (const bufferSize of BUFFER_SIZES) {
+              for (const seed of [1, 2]) {
+                const result = detector.detect(
+                  harmonicTone(f, sampleRate, bufferSize, amplitudes, seed),
+                  sampleRate,
+                );
+                const ctx = `${f.toFixed(1)} Hz, buffer ${bufferSize}, seed ${seed}`;
+                expect(result).withContext(ctx).not.toBeNull();
+                if (!result) continue;
+                const cents = centsBetween(result.frequency, f);
+                track(`top of range (${timbreName})`, cents);
+                // a sawtooth with energy all the way up to Nyquist has very sharp dips at ~30
+                // samples per period, so the sub-sample fit is a little less exact there
+                expect(Math.abs(cents))
+                  .withContext(ctx)
+                  .toBeLessThan(amplitudes === fullBandSaw ? 4 : 3);
+              }
+            }
+          }
+        });
+
+        it(`${timbreName} @ ${sampleRate} Hz above the range (1510–2600 Hz): null or the true pitch, never an octave below`, () => {
+          const detector = new YinPitchDetector();
+          for (let f = 1510; f <= 2600; f *= Math.pow(2, 11 / 1200)) {
+            for (const seed of [1, 2]) {
+              const result = detector.detect(
+                harmonicTone(f, sampleRate, 2048, amplitudes, seed),
+                sampleRate,
+              );
+              if (result) {
+                expect(Math.abs(centsBetween(result.frequency, f)))
+                  .withContext(
+                    `${f.toFixed(1)} Hz -> ${result.frequency.toFixed(1)} Hz`,
+                  )
+                  .toBeLessThan(5);
+              }
+            }
+          }
+        });
+      }
+    }
+
+    it('regression from review: 1529 Hz @48k is not reported as 765 Hz', () => {
+      for (const amplitudes of timbres.map((t) => t[1])) {
+        const result = detectPitch(
+          harmonicTone(1529, 48000, 2048, amplitudes, 1),
+          48000,
+        );
+        if (result) {
+          expect(Math.abs(centsBetween(result.frequency, 1529))).toBeLessThan(
+            5,
+          );
+        }
+      }
+    });
+  });
+
   describe('noise and silence', () => {
     it('is still correct with moderate added noise (SNR 20, 12 and 6 dB)', () => {
       const detector = new YinPitchDetector();

@@ -17,8 +17,10 @@
       class="display"
       [class.in-tune]="tuning() === 'in-tune'"
       [class.inactive]="!reading()"
-      aria-live="polite"
     >
+      <div class="visually-hidden" aria-live="polite" data-test="announcement">
+        {{ announcement() }}
+      </div>
       <div class="note-name" data-test="note-name">
         {{ reading()?.turkishName ?? '–' }}
       </div>
@@ -167,10 +169,6 @@
           data-test="self-test-summary"
         >
           {{ summary.text }}
-        </p>
-        } @if (selfTest.state() === 'mic-error') {
-        <p class="summary">
-          Test için mikrofon gerekiyor. Yukarıdaki açıklamaya göz at.
         </p>
         }
       </ion-card-content>
