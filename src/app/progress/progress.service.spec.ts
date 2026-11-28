@@ -638,4 +638,51 @@ describe(ProgressService.name, () => {
       expect(await create().hasAnyData()).toBeFalse();
     });
   });
+  describe('reset marker and read health', () => {
+    it('has no reset marker before any reset', async () => {
+      expect(await service.getResetMarker()).toBeNull();
+      expect(service.readFailureCount).toBe(0);
+    });
+
+    it('reset() writes a persistent, increasing marker under its own key and keeps the data format', async () => {
+      await service.reset();
+      expect((await service.getResetMarker())?.count).toBe(1);
+      expect((await service.getResetMarker())?.at).toBe(nowMs);
+      await service.reset();
+      expect((await service.getResetMarker())?.count).toBe(2);
+      expect(storage.map.has('progressResetMarker')).toBeTrue();
+      expect(JSON.parse(storage.map.get(PROGRESS_STORAGE_KEY)!)).toEqual({
+        version: 1,
+        days: {},
+      });
+      // survives a restart
+      const again = create();
+      expect((await again.getResetMarker())?.count).toBe(2);
+    });
+
+    it('counts a failed read of the progress data', async () => {
+      const get = storage.get.bind(storage);
+      storage.get = async (key: string) => {
+        if (key === PROGRESS_STORAGE_KEY) {
+          throw new Error('IndexedDB is unavailable');
+        }
+        return get(key);
+      };
+      spyOn(console, 'error');
+      await service.getStreak();
+      expect(service.readFailureCount).toBe(1);
+    });
+
+    it('counts data written by a newer version as an unreliable read', async () => {
+      storage.map.set(PROGRESS_STORAGE_KEY, JSON.stringify({ version: 2, days: {} }));
+      await service.getStreak();
+      expect(service.readFailureCount).toBe(1);
+    });
+
+    it('does not count normal reads', async () => {
+      await service.getStreak();
+      await service.hasAnyData();
+      expect(service.readFailureCount).toBe(0);
+    });
+  });
 });

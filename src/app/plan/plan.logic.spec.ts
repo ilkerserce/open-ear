@@ -18,9 +18,10 @@ import {
   carryOverBaselines,
   findCurriculumPosition,
   generatePlan,
+  clampBaselines,
   hasInvalidBaseline,
   haveSameExercises,
-  isProgressReset,
+  isResetMarkerChanged,
   isSolid,
   isWeak,
 } from './plan.logic';
@@ -606,40 +607,48 @@ describe('daily plan generation', () => {
     });
   });
 
-  describe('progress reset detection', () => {
-    const today = '2024-06-10';
-    const fp = (totalQuestions: number, earliestDay: string | null) => ({
-      totalQuestions,
-      earliestDay,
+  describe('progress reset detection (explicit marker only)', () => {
+    it('is not a reset when no marker was stored yet (old plan state): adopt the current one', () => {
+      expect(isResetMarkerChanged(null, 0)).toBeFalse();
+      expect(isResetMarkerChanged(null, 3)).toBeFalse();
     });
 
-    it('is false without a previous fingerprint', () => {
-      expect(isProgressReset(null, fp(5, today), today)).toBeFalse();
+    it('is not a reset while the marker is unchanged', () => {
+      expect(isResetMarkerChanged(0, 0)).toBeFalse();
+      expect(isResetMarkerChanged(2, 2)).toBeFalse();
     });
 
-    it('is false when the total only grows', () => {
-      expect(isProgressReset(fp(100, '2024-05-01'), fp(130, '2024-05-01'), today)).toBeFalse();
-      expect(isProgressReset(fp(100, '2024-05-01'), fp(100, '2024-05-01'), today)).toBeFalse();
+    it('is a reset when the marker changed', () => {
+      expect(isResetMarkerChanged(0, 1)).toBeTrue();
+      expect(isResetMarkerChanged(2, 3)).toBeTrue();
     });
+  });
 
-    it('detects a smaller total (reset)', () => {
-      expect(isProgressReset(fp(100, '2024-05-01'), fp(0, null), today)).toBeTrue();
-      expect(isProgressReset(fp(100, '2024-05-01'), fp(12, '2024-06-10'), today)).toBeTrue();
-    });
-
-    it('detects a reset followed by more practice (earliest day moved forward)', () => {
-      expect(isProgressReset(fp(100, '2024-05-01'), fp(300, '2024-06-09'), today)).toBeTrue();
-    });
-
-    it('does not mistake old-data pruning for a reset', () => {
-      expect(isProgressReset(fp(5000, '2022-04-01'), fp(4980, '2022-04-02'), today)).toBeFalse();
-    });
+  describe('display safeguard for baselines', () => {
+    const plan = {
+      day: '2024-06-10',
+      createdAt: 1,
+      targetMinutes: 15,
+      variation: 0,
+      blocks: [
+        { exerciseId: 'a', kind: 'main', questions: 25, reason: 'x', baseline: 30 },
+        { exerciseId: 'b', kind: 'variety', questions: 10, reason: 'x', baseline: 4 },
+      ],
+    } as DailyPlan;
 
     it('detects a block whose count today is below its baseline', () => {
-      const plan = { blocks: [{ exerciseId: 'a', baseline: 30 }] } as unknown as DailyPlan;
-      expect(hasInvalidBaseline(plan, { a: 0 })).toBeTrue();
-      expect(hasInvalidBaseline(plan, { a: 30 })).toBeFalse();
-      expect(hasInvalidBaseline(plan, { a: 31 })).toBeFalse();
+      expect(hasInvalidBaseline(plan, { a: 0, b: 4 })).toBeTrue();
+      expect(hasInvalidBaseline(plan, { a: 30, b: 4 })).toBeFalse();
+    });
+
+    it('uses baseline 0 only for the affected block and leaves the rest alone', () => {
+      const fixed = clampBaselines(plan, { a: 10, b: 6 });
+      expect(fixed.blocks.map((b) => b.baseline)).toEqual([0, 4]);
+      expect(fixed.blocks.map((b) => b.questions)).toEqual([25, 10]);
+    });
+
+    it('returns the very same plan when nothing needs fixing', () => {
+      expect(clampBaselines(plan, { a: 30, b: 4 })).toBe(plan);
     });
   });
 

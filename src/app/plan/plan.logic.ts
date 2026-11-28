@@ -3,12 +3,7 @@
  * Aynı girdi her zaman aynı planı üretir; rastgelelik yok.
  * Veri ProgressService'ten servis katmanında toplanıp buraya girdi olarak verilir.
  */
-import {
-  RETENTION_DAYS,
-  addDays,
-  fromDayKey,
-  toDayKey,
-} from '../progress/progress.model';
+import { fromDayKey, toDayKey } from '../progress/progress.model';
 import {
   CURRICULUM,
   CurriculumStep,
@@ -21,7 +16,6 @@ import {
   DailyPlan,
   PlanBlock,
   PlanBlockKind,
-  ProgressFingerprint,
   TargetMinutes,
 } from './plan.model';
 
@@ -456,38 +450,42 @@ export function blockProgress(
   return { done, complete: done >= block.questions };
 }
 
-// ---------- İlerleme sıfırlama tespiti ----------
+// ---------- İlerleme sıfırlama ----------
 
 /**
- * İlerleme verisi sıfırlandı mı? Tüm zamanların soru toplamı düştüyse ya da en eski
- * çalışılmış gün ileri kaydıysa (sıfırlayıp yeniden çalışılmış) evet.
- * Veriler saklama süresine yaklaşırken eski günler silineceği için bu denetim atlanır.
+ * Sıfırlama YALNIZCA açık işaret değişince anlaşılır (ProgressService.reset() işareti
+ * artırır). `seen` null ise (eski plan kaydı) sıfırlama sayılmaz.
  */
-export function isProgressReset(
-  previous: ProgressFingerprint | null,
-  current: ProgressFingerprint,
-  today: string,
+export function isResetMarkerChanged(
+  seen: number | null,
+  current: number,
 ): boolean {
-  if (!previous) {
-    return false;
-  }
-  if (
-    previous.earliestDay !== null &&
-    previous.earliestDay <= addDays(today, -(RETENTION_DAYS - 7))
-  ) {
-    return false;
-  }
-  if (current.totalQuestions < previous.totalQuestions) {
-    return true;
-  }
-  return (
-    previous.earliestDay !== null &&
-    current.earliestDay !== null &&
-    current.earliestDay > previous.earliestDay
-  );
+  return seen !== null && seen !== current;
 }
 
-/** Plandaki bir bölümün bugünkü sayısı, plan oluşturulurkenkinden azsa ilerleme sıfırlanmıştır. */
+/**
+ * Yalnızca GÖSTERİM güvenliği: bir bölümün bugünkü sayısı başlangıç sayısının altındaysa
+ * (veri başka bir yolla azalmış) o bölümün başlangıcı 0 alınır, çubuk takılı kalmaz.
+ * Geçilmiş adımlara dokunmaz.
+ */
+export function clampBaselines(
+  plan: DailyPlan,
+  todayQuestions: { [exerciseId: string]: number },
+): DailyPlan {
+  if (!hasInvalidBaseline(plan, todayQuestions)) {
+    return plan;
+  }
+  return {
+    ...plan,
+    blocks: plan.blocks.map((block) =>
+      (todayQuestions[block.exerciseId] ?? 0) < block.baseline
+        ? { ...block, baseline: 0 }
+        : block,
+    ),
+  };
+}
+
+/** Plandaki bir bölümün bugünkü sayısı, plan oluşturulurkenkinden azsa true. */
 export function hasInvalidBaseline(
   plan: DailyPlan,
   todayQuestions: { [exerciseId: string]: number },

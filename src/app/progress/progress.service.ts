@@ -13,8 +13,10 @@ import {
   FLUSH_RETRY_MS,
   IDLE_GAP_CAP_MS,
   PROGRESS_BACKUP_KEY,
+  PROGRESS_RESET_MARKER_KEY,
   PROGRESS_STORAGE_KEY,
   ProgressData,
+  ResetMarker,
   StoredExerciseDay,
   Streak,
   addDays,
@@ -24,6 +26,7 @@ import {
   exerciseStatsInRange,
   isProgressEmpty,
   mergeProgress,
+  parseResetMarker,
   parseStoredProgress,
   pruneOldDays,
   toDayKey,
@@ -105,6 +108,7 @@ export class ProgressService implements OnDestroy {
   /** Her sıfırlamada artar; süren bir yazma başarısız olursa eski farkı geri koymasın diye. */
   private _resetGeneration = 0;
   private _loggedNewerFormat = false;
+  private _readFailures = 0;
 
   // Etkileşim zamanı takibi (yalnızca bellekte)
   private _lastInteractionAt: number | null = null;
@@ -184,7 +188,17 @@ export class ProgressService implements OnDestroy {
     return this._run(() => this._flushNow());
   }
 
-  /** Tüm kayıtları siler (bekleyenler dahil). */
+  /**
+   * Sorgularda diskteki veri okunamadığı (hata) ya da güvenilmez olduğu (daha yeni
+   * sürüm / bozuk) için boş sayıldığı kaç kez oldu. Başka özellikler, bir dizi sorgudan
+   * önce ve sonra bu sayıyı karşılaştırıp "okuma sağlıklı mıydı" sonucuna varır;
+   * sağlıksız bir okumadan çıkarım yapmamalıdır.
+   */
+  get readFailureCount(): number {
+    return this._readFailures;
+  }
+
+  /** Tüm kayıtları siler (bekleyenler dahil) ve kalıcı sıfırlama işaretini artırır. */
   reset(): Promise<void> {
     this.restartTiming();
     this._clearTimer();
@@ -192,6 +206,15 @@ export class ProgressService implements OnDestroy {
     this._pending = emptyProgressData();
     return this._run(() =>
       this._lock(async () => {
+        // Önce işaret: veri silinirken yarıda kalırsa sıfırlama kaçırılmaz.
+        const previous = parseResetMarker(
+          await this._storage.get(PROGRESS_RESET_MARKER_KEY),
+        );
+        const marker: ResetMarker = {
+          count: (previous?.count ?? 0) + 1,
+          at: this._now().getTime(),
+        };
+        await this._storage.set(PROGRESS_RESET_MARKER_KEY, marker);
         await this._storage.set(PROGRESS_STORAGE_KEY, emptyProgressData());
       }),
     );
@@ -200,6 +223,24 @@ export class ProgressService implements OnDestroy {
   // ---------------------------------------------------------------
   // Sorgu API'si (hepsi Promise döndürür; henüz yazılmamış kayıtları da yansıtır)
   // ---------------------------------------------------------------
+
+  /**
+   * Son `reset()` işareti; hiç sıfırlanmadıysa (ya da okunamadıysa) null.
+   * Okunamazsa `readFailureCount` artar.
+   */
+  getResetMarker(): Promise<ResetMarker | null> {
+    return this._run(async () => {
+      try {
+        return parseResetMarker(
+          await this._storage.get(PROGRESS_RESET_MARKER_KEY),
+        );
+      } catch (e) {
+        this._readFailures++;
+        console.error('İlerleme sıfırlama işareti okunamadı', e);
+        return null;
+      }
+    });
+  }
 
   /** En az bir soru cevaplanmış kayıt var mı? */
   hasAnyData(): Promise<boolean> {
@@ -361,8 +402,11 @@ export class ProgressService implements OnDestroy {
         );
         if (parsed.kind === 'ok' || parsed.kind === 'empty') {
           base = parsed.data;
+        } else {
+          this._readFailures++;
         }
       } catch (e) {
+        this._readFailures++;
         console.error('İlerleme verisi okunamadı', e);
       }
       return fn(mergeProgress(base, this._pending));

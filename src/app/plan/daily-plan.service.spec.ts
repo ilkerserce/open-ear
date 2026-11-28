@@ -71,8 +71,27 @@ describe(DailyPlanService.name, () => {
     return JSON.parse(storage.map.get(PLAN_STORAGE_KEY)!);
   }
 
+  /** Keys whose next reads should fail, and every key that was written. */
+  let failingReads: Set<string>;
+  let writes: string[];
+
   beforeEach(() => {
     storage = new InMemoryStorage();
+    failingReads = new Set();
+    writes = [];
+    const get = storage.get.bind(storage);
+    const set = storage.set.bind(storage);
+    storage.get = async (key: string) => {
+      if (failingReads.has(key)) {
+        throw new Error('IndexedDB is unavailable');
+      }
+      return get(key);
+    };
+    storage.set = async (key: string, value: any) => {
+      writes.push(key);
+      return set(key, value);
+    };
+    spyOn(console, 'error');
     setNow(6, 10);
     boot();
   });
@@ -253,7 +272,7 @@ describe(DailyPlanService.name, () => {
         passedIds: ['noteInKey', 'interval'],
         variation: 0,
         plan: null,
-        fingerprint: null,
+        seenResetCount: null,
       });
       boot();
       const first = await service.getTodayPlan();
@@ -324,44 +343,31 @@ describe(DailyPlanService.name, () => {
     });
   });
 
-  describe('progress reset', () => {
+  describe('progress reset (explicit marker)', () => {
     const solidWeek = {
       3: { noteInKey: 40 },
       2: { noteInKey: 40 },
       1: { noteInKey: 40 },
     };
 
-    it('does not leave the plan stuck behind an old baseline', async () => {
+    it('ProgressService.reset() clears the passed steps and builds a new plan', async () => {
       await seed({ ...solidWeek, 0: { interval: 30 } });
       const first = await service.getTodayPlan();
       expect(first.plan.blocks[0].exerciseId).toBe('interval');
       expect(first.plan.blocks[0].baseline).toBe(30);
+      expect(storedState().passedIds).toContain('noteInKey');
 
       await progress.reset();
       answer('interval', 3);
       const after = await service.getTodayPlan();
-      // 3 answered since the reset, counted from a fresh baseline of 0..3, not hidden below 30
-      expect(after.plan.createdAt).toBe(nowMs);
+      expect(storedState().passedIds).toEqual([]);
+      expect(after.plan.blocks[0].exerciseId).toBe('noteInKey');
+      // counted from a fresh baseline, not hidden below the old 30
       expect(after.plan.blocks.every((b) => b.baseline <= 3)).toBeTrue();
       answer(after.plan.blocks[0].exerciseId, 5);
-      const later = await service.getTodayPlan();
-      expect(later.blocks[0].progress.done).toBeGreaterThanOrEqual(5);
-    });
+      expect((await service.getTodayPlan()).blocks[0].progress.done).toBe(5);
 
-    it('forgets passed steps after a reset (even if practised again the same day)', async () => {
-      await seed(solidWeek);
-      expect((await service.getTodayPlan()).plan.blocks[0].exerciseId).toBe(
-        'interval',
-      );
-      expect(storedState().passedIds).toContain('noteInKey');
-
-      await progress.reset();
-      answer('noteInKey', 2);
-      const afterReset = await service.getTodayPlan();
-      expect(afterReset.plan.blocks[0].exerciseId).toBe('noteInKey');
-      expect(storedState().passedIds).toEqual([]);
-
-      // and the next day the old unlocks do not come back
+      // the next day the old unlocks do not come back, even after practising again
       await progress.flush();
       setNow(6, 11);
       boot();
@@ -370,17 +376,13 @@ describe(DailyPlanService.name, () => {
       );
     });
 
-    it('notices a reset even when more than the old total was practised afterwards', async () => {
+    it('a reset followed by more practice than before is still a reset', async () => {
       await seed(solidWeek);
       await service.getTodayPlan();
-      expect(storedState().passedIds).toContain('noteInKey');
-
       await progress.reset();
-      answer('noteInKey', 150); // more than the 120 before, all today
-      const view = await service.getTodayPlan();
+      answer('noteInKey', 150);
+      await service.getTodayPlan();
       expect(storedState().passedIds).toEqual([]);
-      // one day of practice is not enough for the strict rule
-      expect(view.plan.blocks[0].exerciseId).toBe('noteInKey');
     });
 
     it('does not mistake normal practice for a reset', async () => {
@@ -391,6 +393,130 @@ describe(DailyPlanService.name, () => {
       expect(second.plan).toEqual(first.plan);
       expect(second.blocks[0].progress.done).toBe(10);
       expect(storedState().passedIds).toContain('noteInKey');
+    });
+
+    it('an old plan state without a marker is not a reset: it adopts the current marker', async () => {
+      await seed({ 1: { interval: 10 } });
+      await storage.set('progressResetMarker', { count: 2, at: 1 });
+      await storage.set(PLAN_STORAGE_KEY, {
+        version: 1,
+        targetMinutes: 15,
+        passedIds: ['noteInKey'],
+        variation: 0,
+        plan: null,
+      });
+      boot();
+      const view = await service.getTodayPlan();
+      expect(view.plan.blocks[0].exerciseId).toBe('interval');
+      expect(storedState().passedIds).toEqual(['noteInKey']);
+      expect(storedState().seenResetCount).toBe(2);
+    });
+
+    it('a count below its baseline (without a reset marker) only fixes that block, never the passed steps', async () => {
+      await seed({ ...solidWeek, 0: { interval: 30 } });
+      const first = await service.getTodayPlan();
+      expect(first.plan.blocks[0].baseline).toBe(30);
+      // count drops without any reset marker
+      await seed({ ...solidWeek, 0: { interval: 10 } });
+      const view = await service.getTodayPlan();
+      expect(view.blocks[0].progress.done).toBe(10);
+      expect(storedState().plan?.blocks[0].baseline).toBe(0);
+      expect(storedState().passedIds).toContain('noteInKey');
+    });
+  });
+
+  describe('when nothing can be trusted, nothing is concluded and nothing is written', () => {
+    const solidWeek = {
+      3: { noteInKey: 40 },
+      2: { noteInKey: 40 },
+      1: { noteInKey: 40 },
+    };
+
+    async function savedPlanWithUnlock() {
+      await seed(solidWeek);
+      const view = await service.getTodayPlan();
+      expect(view.plan.blocks[0].exerciseId).toBe('interval');
+      expect(storedState().passedIds).toContain('noteInKey');
+      return { view, raw: storage.map.get(PLAN_STORAGE_KEY)! };
+    }
+
+    it('a failed progress read wipes nothing and writes nothing', async () => {
+      const { raw } = await savedPlanWithUnlock();
+      boot();
+      writes.length = 0;
+      failingReads.add(PROGRESS_STORAGE_KEY);
+      const view = await service.getTodayPlan();
+      await service.regeneratePlan();
+      await service.setTargetMinutes(20);
+      expect(view.plan.blocks.length).toBeGreaterThan(0);
+      expect(writes).not.toContain(PLAN_STORAGE_KEY);
+      expect(storage.map.get(PLAN_STORAGE_KEY)).toBe(raw);
+
+      // once reads work again, the unlock is still there
+      failingReads.clear();
+      const recovered = await service.getTodayPlan();
+      expect(recovered.plan.blocks[0].exerciseId).toBe('interval');
+      expect(storedState().passedIds).toContain('noteInKey');
+    });
+
+    it('progress data from a newer version wipes nothing and writes nothing', async () => {
+      const { raw } = await savedPlanWithUnlock();
+      await progress.flush();
+      storage.map.set(PROGRESS_STORAGE_KEY, JSON.stringify({ version: 2, days: {} }));
+      boot();
+      writes.length = 0;
+      await service.getTodayPlan();
+      await service.regeneratePlan();
+      expect(writes).not.toContain(PLAN_STORAGE_KEY);
+      expect(storage.map.get(PLAN_STORAGE_KEY)).toBe(raw);
+    });
+
+    it('the clock moving back wipes nothing', async () => {
+      await savedPlanWithUnlock();
+      // three days back: the three solid days are now in the "future"
+      setNow(6, 7);
+      boot();
+      const view = await service.getTodayPlan();
+      expect(view.plan.day).toBe('2024-06-07');
+      expect(view.plan.blocks[0].exerciseId).toBe('interval');
+      expect(storedState().passedIds).toContain('noteInKey');
+      // and back to normal
+      setNow(6, 10);
+      boot();
+      expect((await service.getTodayPlan()).plan.blocks[0].exerciseId).toBe(
+        'interval',
+      );
+    });
+
+    it('a failed read of the saved plan does not overwrite it', async () => {
+      const { raw } = await savedPlanWithUnlock();
+      boot();
+      writes.length = 0;
+      failingReads.add(PLAN_STORAGE_KEY);
+      const view = await service.getTodayPlan();
+      await service.setTargetMinutes(10);
+      await service.regeneratePlan();
+      expect(view.plan.blocks.length).toBeGreaterThan(0);
+      expect(writes).not.toContain(PLAN_STORAGE_KEY);
+      expect(storage.map.get(PLAN_STORAGE_KEY)).toBe(raw);
+
+      failingReads.clear();
+      expect((await service.getTodayPlan()).plan.blocks[0].exerciseId).toBe(
+        'interval',
+      );
+      expect(storedState().passedIds).toContain('noteInKey');
+    });
+
+    it('plan state written by a newer version is not overwritten', async () => {
+      await seed(solidWeek);
+      await storage.set(PLAN_STORAGE_KEY, { version: 2, something: 'new' });
+      boot();
+      writes.length = 0;
+      await service.getTodayPlan();
+      expect(writes).not.toContain(PLAN_STORAGE_KEY);
+      expect(storage.map.get(PLAN_STORAGE_KEY)).toBe(
+        JSON.stringify({ version: 2, something: 'new' }),
+      );
     });
   });
 });

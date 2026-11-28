@@ -51,16 +51,6 @@ export interface DailyPlan {
   blocks: PlanBlock[];
 }
 
-/**
- * İlerleme verisinin "parmak izi": tüm zamanların soru toplamı ve en eski çalışılmış gün.
- * Toplam düşerse ya da en eski gün ileri kayarsa ilerleme sıfırlanmıştır.
- */
-export interface ProgressFingerprint {
-  totalQuestions: number;
-  /** En az bir soru çözülmüş en eski gün ('YYYY-MM-DD'); hiç yoksa null. */
-  earliestDay: string | null;
-}
-
 /** Diskte saklanan her şey. */
 export interface StoredPlanState {
   version: 1;
@@ -69,8 +59,12 @@ export interface StoredPlanState {
   passedIds: string[];
   variation: number;
   plan: DailyPlan | null;
-  /** Plan en son üretilirken / yüklenirken görülen ilerleme parmak izi (yoksa null). */
-  fingerprint: ProgressFingerprint | null;
+  /**
+   * Plan servisinin en son gördüğü ilerleme sıfırlama sayısı (ProgressService'in
+   * 'progressResetMarker' işareti; hiç sıfırlanmadıysa 0). null = henüz görülmedi
+   * (eski kayıt): sıfırlama sayılmaz, o anki değer benimsenir.
+   */
+  seenResetCount: number | null;
 }
 
 export function emptyPlanState(): StoredPlanState {
@@ -80,7 +74,7 @@ export function emptyPlanState(): StoredPlanState {
     passedIds: [],
     variation: 0,
     plan: null,
-    fingerprint: null,
+    seenResetCount: null,
   };
 }
 
@@ -164,19 +158,8 @@ export function sanitizePlanState(raw: unknown): StoredPlanState {
     result.variation = Math.floor(s.variation);
   }
   result.plan = sanitizePlan(s.plan);
-  const f = s.fingerprint;
-  if (
-    f &&
-    typeof f === 'object' &&
-    isCount(f.totalQuestions) &&
-    (f.earliestDay === null ||
-      (typeof f.earliestDay === 'string' &&
-        /^\d{4}-\d{2}-\d{2}$/.test(f.earliestDay)))
-  ) {
-    result.fingerprint = {
-      totalQuestions: f.totalQuestions,
-      earliestDay: f.earliestDay,
-    };
+  if (isCount(s.seenResetCount)) {
+    result.seenResetCount = Math.floor(s.seenResetCount);
   }
   return result;
 }

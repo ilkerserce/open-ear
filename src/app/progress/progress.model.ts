@@ -11,6 +11,35 @@ export const PROGRESS_STORAGE_KEY = 'progressStats';
  */
 export const PROGRESS_BACKUP_KEY = 'progressStatsBackup';
 
+/**
+ * `reset()` her çağrıldığında artan, KALICI ve ayrı bir işaret (progressStats biçimi
+ * değişmez). Diğer özellikler (örn. günlük plan) sıfırlamayı yalnızca bu işaretin
+ * değişmesinden anlar; toplamlardan çıkarım yapmaz.
+ */
+export const PROGRESS_RESET_MARKER_KEY = 'progressResetMarker';
+
+export interface ResetMarker {
+  /** Şimdiye kadarki sıfırlama sayısı. */
+  count: number;
+  /** Son sıfırlamanın zamanı (epoch ms). */
+  at: number;
+}
+
+/** Diskten okunan ham işareti doğrular; yoksa ya da bozuksa null. */
+export function parseResetMarker(raw: unknown): ResetMarker | null {
+  const m = raw as ResetMarker | null;
+  if (
+    m &&
+    typeof m === 'object' &&
+    typeof m.count === 'number' &&
+    isFinite(m.count) &&
+    m.count >= 0
+  ) {
+    return { count: Math.floor(m.count), at: typeof m.at === 'number' ? m.at : 0 };
+  }
+  return null;
+}
+
 /** Yazmalar bu süre içinde toplanıp diske tek seferde yazılır. */
 export const FLUSH_DELAY_MS = 1500;
 

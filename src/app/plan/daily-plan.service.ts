@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ExerciseService } from '../exercise/exercise.service';
-import { RETENTION_DAYS, addDays, toDayKey } from '../progress/progress.model';
+import { addDays, toDayKey } from '../progress/progress.model';
 import { PROGRESS_NOW, ProgressService } from '../progress/progress.service';
 import { StorageService } from '../storage/storage.service';
 import { CURRICULUM } from './curriculum';
@@ -12,16 +12,15 @@ import {
   WEAK_WINDOW_DAYS,
   blockProgress,
   carryOverBaselines,
+  clampBaselines,
   generatePlan,
-  hasInvalidBaseline,
   haveSameExercises,
-  isProgressReset,
+  isResetMarkerChanged,
 } from './plan.logic';
 import {
   DailyPlan,
   PLAN_STORAGE_KEY,
   PlanBlock,
-  ProgressFingerprint,
   StoredPlanState,
   TargetMinutes,
   emptyPlanState,
@@ -56,7 +55,8 @@ const MAX_REFRESH_TRIES = 6;
 
 /** Bugünün ilerleme verisinden toplanan her şey. */
 interface ProgressData {
-  fingerprint: ProgressFingerprint;
+  /** ProgressService.reset() işaretinin sayısı (hiç sıfırlanmadıysa 0). */
+  resetCount: number;
   todayQuestions: { [exerciseId: string]: number };
   snapshots: { [exerciseId: string]: ExerciseSnapshot };
   hasAnyData: boolean;
@@ -69,9 +69,12 @@ interface ProgressData {
  *
  * - Aynı gün içinde plan yeniden üretilirse (süre değişimi, "Planı yenile") planda
  *   kalan alıştırmaların bugünkü ilerlemesi korunur.
- * - İlerleme verisi sıfırlanırsa (soru toplamı düşer / en eski gün ileri kayar /
- *   bir bölümün bugünkü sayısı başlangıcın altına iner) geçilmiş adımlar silinir
- *   ve plan baştan üretilir.
+ * - İlerleme sıfırlaması YALNIZCA ProgressService'in açık sıfırlama işareti
+ *   değişince anlaşılır; geçilmiş adımlar o zaman silinir. Toplamlardan, saatten
+ *   ya da boş okumadan çıkarım yapılmaz.
+ * - İlerleme verisi okunamadıysa / daha yeni bir sürümün biçimindeyse, ya da
+ *   plan kaydı okunamadıysa servis hiçbir sonuç çıkarmaz ve hiçbir şey yazmaz:
+ *   yalnızca gösterim amaçlı bir plan döndürür.
  */
 @Injectable({
   providedIn: 'root',
@@ -118,35 +121,64 @@ export class DailyPlanService {
     return ids;
   }
 
+  /** Plan kaydını okur. Okunamıyorsa ya da daha yeni sürümse `writable` false olur. */
+  private async _readState(): Promise<{
+    state: StoredPlanState;
+    writable: boolean;
+  }> {
+    try {
+      const raw = await this._storage.get(PLAN_STORAGE_KEY);
+      const version = (raw as { version?: unknown } | null)?.version;
+      const newer = typeof version === 'number' && version > 1;
+      return { state: sanitizePlanState(raw), writable: !newer };
+    } catch (e) {
+      console.error('Günlük plan okunamadı', e);
+      return { state: emptyPlanState(), writable: false };
+    }
+  }
+
   private async _execute(action: PlanAction): Promise<PlanView> {
     const today = toDayKey(this._now());
     const availableIds = this._availableIds();
     this._warnAboutMissing(availableIds);
 
-    let state: StoredPlanState;
-    try {
-      state = sanitizePlanState(await this._storage.get(PLAN_STORAGE_KEY));
-    } catch (e) {
-      console.error('Günlük plan okunamadı', e);
-      state = emptyPlanState();
-    }
+    const { state, writable } = await this._readState();
+    const failuresBefore = this._progress.readFailureCount;
     const data = await this._gatherProgress(today);
+    // Okuma sırasında ilerleme verisi okunamadı / güvenilmezse sonuç çıkarma.
+    const trusted = this._progress.readFailureCount === failuresBefore;
 
     const existing = state.plan;
     const isToday = existing?.day === today;
+
+    if (!writable || !trusted) {
+      return this._displayOnly(action, today, state, data, availableIds);
+    }
+
     let dirty = false;
 
-    // İlerleme sıfırlandı mı? O zaman eski geçişler ve başlangıç sayıları geçersizdir.
-    const wasReset =
-      isProgressReset(state.fingerprint, data.fingerprint, today) ||
-      (isToday && hasInvalidBaseline(existing, data.todayQuestions));
+    // Sıfırlama: yalnızca açık işaret değiştiyse. Eski kayıtta işaret yoksa sıfırlama
+    // sayılmaz, mevcut işaret benimsenir.
+    const wasReset = isResetMarkerChanged(state.seenResetCount, data.resetCount);
     if (wasReset) {
       state.passedIds = [];
       dirty = true;
     }
-    const keepProgress = isToday && !wasReset;
-    const previous = keepProgress ? existing : null;
-    const baseVariation = keepProgress ? existing.variation : 0;
+    if (state.seenResetCount !== data.resetCount) {
+      state.seenResetCount = data.resetCount;
+      dirty = true;
+    }
+
+    let previous: DailyPlan | null = null;
+    if (existing && isToday && !wasReset) {
+      // Gösterim güvenliği: bugünkü sayı başlangıcın altındaysa o bölümün başlangıcı 0.
+      previous = clampBaselines(existing, data.todayQuestions);
+      if (previous !== existing) {
+        state.plan = previous;
+        dirty = true;
+      }
+    }
+    const baseVariation = previous ? previous.variation : 0;
 
     const build = (variation: number): DailyPlan => {
       const generated = generatePlan(
@@ -165,7 +197,7 @@ export class DailyPlanService {
     if (action.type === 'setTarget') {
       state.targetMinutes = action.targetMinutes;
       dirty = true;
-      if (wasReset || !isToday || existing.targetMinutes !== action.targetMinutes) {
+      if (!previous || previous.targetMinutes !== action.targetMinutes) {
         nextPlan = build(variation);
       }
     } else if (action.type === 'refresh') {
@@ -184,10 +216,9 @@ export class DailyPlanService {
         nextPlan = build(variation);
       }
     } else if (
-      wasReset ||
-      !isToday ||
-      existing.targetMinutes !== state.targetMinutes ||
-      existing.blocks.some((b) => !availableIds.includes(b.exerciseId))
+      !previous ||
+      previous.targetMinutes !== state.targetMinutes ||
+      previous.blocks.some((b) => !availableIds.includes(b.exerciseId))
     ) {
       nextPlan = build(variation);
     }
@@ -195,13 +226,6 @@ export class DailyPlanService {
     if (nextPlan) {
       state.plan = nextPlan;
       state.variation = variation;
-      dirty = true;
-    }
-    if (
-      state.fingerprint?.totalQuestions !== data.fingerprint.totalQuestions ||
-      state.fingerprint?.earliestDay !== data.fingerprint.earliestDay
-    ) {
-      state.fingerprint = data.fingerprint;
       dirty = true;
     }
     if (dirty) {
@@ -214,6 +238,27 @@ export class DailyPlanService {
 
     const view = this._buildView(state.plan!, data.todayQuestions);
     return refreshUnavailable ? { ...view, refreshUnavailable } : view;
+  }
+
+  /**
+   * Veri güvenilmez (okuma hatası / yeni sürüm) olduğunda: hiçbir sonuç çıkarma, hiçbir
+   * şey yazma. Bugünün kayıtlı planı varsa onu, yoksa bellekte üretilmiş bir planı göster.
+   */
+  private _displayOnly(
+    action: PlanAction,
+    today: string,
+    state: StoredPlanState,
+    data: ProgressData,
+    availableIds: string[],
+  ): PlanView {
+    const plan =
+      state.plan?.day === today
+        ? state.plan
+        : generatePlan(this._toInputs(today, state, data, availableIds, 0)).plan;
+    const view = this._buildView(plan, data.todayQuestions);
+    return action.type === 'refresh'
+      ? { ...view, refreshUnavailable: true }
+      : view;
   }
 
   /** Müfredatta olup uygulamada bulunmayan bir id (yazım hatası) sessizce atlanmasın. */
@@ -231,10 +276,9 @@ export class DailyPlanService {
   }
 
   private async _gatherProgress(today: string): Promise<ProgressData> {
-    // Parmak izi diskteki veriyi yansıtsın: bellekte bekleyen kayıtlar uygulama
-    // aniden kapanırsa kaybolabilir ve toplam düşmüş görünüp sıfırlama sanılırdı.
+    // Bellekte bekleyen kayıtlar diske yazılsın; sorgular zaten bekleyenleri de kapsar.
     await this._progress.flush().catch(() => undefined);
-    const [all, last14, last7, history, hasAnyData] = await Promise.all([
+    const [all, last14, last7, daily, marker, hasAnyData] = await Promise.all([
       this._progress.getAllExerciseStats(),
       this._progress.getAllExerciseStats({
         from: addDays(today, -(WEAK_WINDOW_DAYS - 1)),
@@ -242,7 +286,8 @@ export class DailyPlanService {
       this._progress.getAllExerciseStats({
         from: addDays(today, -(UNLOCK_WINDOW_DAYS - 1)),
       }),
-      this._progress.getDailyStats(addDays(today, -RETENTION_DAYS), today),
+      this._progress.getDailyStats(today, today),
+      this._progress.getResetMarker(),
       this._progress.hasAnyData(),
     ]);
 
@@ -266,16 +311,12 @@ export class DailyPlanService {
     }
 
     const todayQuestions: { [id: string]: number } = {};
-    const todayStats = history[history.length - 1];
-    for (const [id, counters] of Object.entries(todayStats?.exercises ?? {})) {
+    for (const [id, counters] of Object.entries(daily[0]?.exercises ?? {})) {
       todayQuestions[id] = counters.questions;
     }
 
     return {
-      fingerprint: {
-        totalQuestions: history.reduce((sum, d) => sum + d.questions, 0),
-        earliestDay: history.find((d) => d.questions > 0)?.date ?? null,
-      },
+      resetCount: marker?.count ?? 0,
       todayQuestions,
       snapshots,
       hasAnyData,
@@ -306,14 +347,16 @@ export class DailyPlanService {
     plan: DailyPlan,
     todayQuestions: { [exerciseId: string]: number },
   ): PlanView {
-    const blocks = plan.blocks.map((block) => ({
+    // Yalnızca gösterim: sayı başlangıcın altındaysa o bölümün başlangıcı 0 alınır.
+    const shown = clampBaselines(plan, todayQuestions);
+    const blocks = shown.blocks.map((block) => ({
       block,
       progress: blockProgress(block, todayQuestions[block.exerciseId] ?? 0),
     }));
     const completedBlocks = blocks.filter((b) => b.progress.complete).length;
     return {
-      plan,
-      targetMinutes: plan.targetMinutes,
+      plan: shown,
+      targetMinutes: shown.targetMinutes,
       blocks,
       completedBlocks,
       allDone: blocks.length > 0 && completedBlocks === blocks.length,
