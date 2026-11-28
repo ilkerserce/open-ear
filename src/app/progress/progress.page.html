@@ -1,0 +1,190 @@
+<ion-header [translucent]="true">
+  <ion-toolbar [color]="'primary'">
+    <ion-buttons slot="start">
+      <ion-back-button
+        aria-label="Geri"
+        defaultHref="/home"
+        [text]="backButtonText"
+      ></ion-back-button>
+    </ion-buttons>
+    <ion-title>İlerleme</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" [padding]="true">
+  @if (loaded() && !hasData()) {
+  <div class="empty-state">
+    <ion-icon name="stats-chart-outline" aria-hidden="true"></ion-icon>
+    <h2>Henüz kayıt yok</h2>
+    <p>
+      Bir alıştırma çözmeye başladığında ilerlemen burada görünecek. Kayıtlar
+      yalnızca bu cihazda saklanır, kimseye gönderilmez.
+    </p>
+    <ion-button [routerLink]="'/home'" fill="outline">
+      Alıştırmalara git
+    </ion-button>
+  </div>
+  } @else if (loaded()) {
+  <section aria-labelledby="today-title">
+    <h2 id="today-title">Bugün</h2>
+    <div class="tiles">
+      <div class="tile">
+        <span class="tile-value">{{ todayQuestions() }}</span>
+        <span class="tile-label">Soru</span>
+      </div>
+      <div class="tile">
+        <span class="tile-value">{{ todayAccuracyText() }}</span>
+        <span class="tile-label">İlk denemede doğru</span>
+      </div>
+      <div class="tile">
+        <span class="tile-value">{{ todayMinutesText() }}</span>
+        <span class="tile-label">Dakika çalışma</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="streak" aria-labelledby="streak-title">
+    <ion-icon
+      name="flame-outline"
+      aria-hidden="true"
+      [class.streak-active]="streak().current > 0"
+    ></ion-icon>
+    <div>
+      <h2 id="streak-title">Seri: {{ streak().current }} gün</h2>
+      <p>{{ streakHint() }}</p>
+      @if (streak().longest > streak().current) {
+      <p class="muted">En uzun serin: {{ streak().longest }} gün</p>
+      }
+    </div>
+  </section>
+
+  <section aria-labelledby="chart-title">
+    <h2 id="chart-title">Günlük soru sayısı</h2>
+    <ion-segment
+      [value]="rangeDays()"
+      (ionChange)="setRange($event.detail.value)"
+      aria-label="Zaman aralığı"
+    >
+      <ion-segment-button [value]="7">
+        <ion-label>Son 7 gün</ion-label>
+      </ion-segment-button>
+      <ion-segment-button [value]="30">
+        <ion-label>Son 30 gün</ion-label>
+      </ion-segment-button>
+    </ion-segment>
+
+    @if (hasAnyDataInRange()) {
+    <svg
+      class="chart"
+      [attr.viewBox]="'0 0 ' + chartWidth + ' ' + chartHeight"
+      role="img"
+      [attr.aria-label]="chartSummary()"
+      preserveAspectRatio="xMidYMid meet"
+    >
+      <line
+        class="grid"
+        [attr.x1]="0"
+        [attr.x2]="chartWidth"
+        [attr.y1]="topY"
+        [attr.y2]="topY"
+      />
+      <text class="axis-text" [attr.x]="0" [attr.y]="topY - 3">
+        {{ chartMax() }}
+      </text>
+      @for (bar of bars(); track $index) {
+      <g>
+        <title>{{ bar.description }}</title>
+        <rect
+          class="bar-other"
+          [attr.x]="bar.x"
+          [attr.y]="bar.totalY"
+          [attr.width]="bar.width"
+          [attr.height]="bar.totalHeight"
+          rx="2"
+        />
+        <rect
+          class="bar-correct"
+          [attr.x]="bar.x"
+          [attr.y]="bar.correctY"
+          [attr.width]="bar.width"
+          [attr.height]="bar.correctHeight"
+          rx="2"
+        />
+        @if (bar.label) {
+        <text
+          class="axis-text"
+          text-anchor="middle"
+          [attr.x]="bar.x + bar.width / 2"
+          [attr.y]="chartHeight - 4"
+        >
+          {{ bar.label }}
+        </text>
+        }
+      </g>
+      }
+      <line
+        class="baseline"
+        [attr.x1]="0"
+        [attr.x2]="chartWidth"
+        [attr.y1]="baselineY"
+        [attr.y2]="baselineY"
+      />
+    </svg>
+    <div class="legend">
+      <span><i class="swatch swatch-correct"></i> İlk denemede doğru</span>
+      <span><i class="swatch swatch-other"></i> İlk denemede yanlış</span>
+    </div>
+    } @else {
+    <p class="muted">Bu aralıkta henüz soru çözmedin.</p>
+    }
+  </section>
+
+  <section aria-labelledby="exercises-title">
+    <h2 id="exercises-title">Alıştırmalara göre</h2>
+    <ion-list lines="full" class="exercise-list">
+      @for (row of exerciseRows(); track row.id) {
+      <ion-item>
+        <div class="exercise-row">
+          <div class="exercise-head">
+            <strong>{{ row.name }}</strong>
+            <span class="exercise-percent">%{{ row.accuracyPercent }}</span>
+          </div>
+          <ion-progress-bar
+            [value]="row.accuracyPercent / 100"
+            [attr.aria-label]="'İlk denemede doğru: %' + row.accuracyPercent"
+          ></ion-progress-bar>
+          <div class="muted">
+            {{ row.questions }} soru · ilk denemede %{{ row.accuracyPercent }}
+            doğru
+          </div>
+          <div class="trend">
+            <ion-icon
+              [name]="row.trend.icon"
+              [color]="row.trend.color"
+              aria-hidden="true"
+            ></ion-icon>
+            <span>{{ row.trend.text }}</span>
+          </div>
+          <div class="muted">{{ row.lastPracticedText }}</div>
+        </div>
+      </ion-item>
+      }
+    </ion-list>
+  </section>
+
+  <section class="reset">
+    <ion-button
+      color="danger"
+      fill="outline"
+      expand="block"
+      (click)="confirmReset()"
+    >
+      <ion-icon slot="start" name="trash-outline"></ion-icon>
+      Verileri sıfırla
+    </ion-button>
+    <p class="muted">
+      Kayıtlar yalnızca bu cihazda saklanır ve internete gönderilmez.
+    </p>
+  </section>
+  }
+</ion-content>

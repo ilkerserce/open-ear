@@ -15,6 +15,7 @@ import { AnswerReportingService } from '../../../services/answer-reporting.servi
 import { DronePlayerService } from '../../../services/drone-player.service';
 import { ExerciseSettingsDataService } from '../../../services/exercise-settings-data.service';
 import { PartToPlay, PlayerService } from '../../../services/player.service';
+import { ProgressService } from '../../../progress/progress.service';
 import { YouTubePlayerService } from '../../../services/you-tube-player.service';
 import { listenToChanges } from '../../../shared/ts-utility/rxjs/listen-to-changes';
 import Exercise, {
@@ -66,6 +67,7 @@ export class ExerciseStateService<
   private readonly _dronePlayer = inject(DronePlayerService);
   private readonly _exerciseSettingsData = inject(ExerciseSettingsDataService);
   private readonly _answerReporting = inject(AnswerReportingService);
+  private readonly _progress = inject(ProgressService);
 
   readonly exercise = this._exerciseService.getExercise<GAnswer, GSettings>(
     this._activatedRoute.snapshot.params['id']!,
@@ -235,6 +237,9 @@ export class ExerciseStateService<
       ? isAcceptable(answer)
       : rightAnswer === answer;
 
+    // With "answer automatically" the app answers for the user, so nothing is recorded
+    const countInProgress = !this._globalSettings().answerQuestionAutomatically;
+
     this._answerReporting.reportAttempt({
       segmentIndex: answerIndex,
       userAnswer: answer,
@@ -242,6 +247,9 @@ export class ExerciseStateService<
     });
 
     if (!isRight) {
+      if (countInProgress) {
+        this._progress.recordWrongAttempt(this.exercise.id);
+      }
       this._mistakesCounter.update((value) => ++value);
       this._currentAnswers.update((currentAnswers) => {
         currentAnswers[answerIndex].wasWrong = true;
@@ -262,6 +270,12 @@ export class ExerciseStateService<
       this._totalQuestions.update((v) => ++v);
       if (!this._currentAnswers()[answerIndex].wasWrong) {
         this._totalCorrectAnswers.update((v) => ++v);
+      }
+      if (countInProgress) {
+        this._progress.recordQuestionAnswered(
+          this.exercise.id,
+          !this._currentAnswers()[answerIndex].wasWrong,
+        );
       }
       this._currentAnswers.update((currentAnswers) => {
         currentAnswers[answerIndex].answer = rightAnswer;
@@ -388,6 +402,9 @@ export class ExerciseStateService<
   }
 
   async nextQuestion() {
+    if (!this._globalSettings().answerQuestionAutomatically) {
+      this._progress.recordActivity(this.exercise.id);
+    }
     if (!!this._currentQuestion && !this._areAllSegmentsAnswered) {
       try {
         this.exerciseLogic().handleFinishedAnswering?.(0); // skip means we don't want to see it again (probably)
@@ -434,6 +451,7 @@ export class ExerciseStateService<
     this._globalSettings.set(settings.globalSettings);
     this._exerciseSettings.set(settings.exerciseSettings);
     this._message.set(null);
+    this._progress.restartTiming(); // time spent in the settings is not practice
     // if an exercise does not implement isQuestionValid,
     // the learn mode can't know which answers are valid,
     // so we have to clear all of them
@@ -459,6 +477,7 @@ export class ExerciseStateService<
         this.exercise.settingsConfig.defaults,
       ),
     );
+    this._progress.restartTiming(); // don't count time spent before entering
     await this.nextQuestion();
   }
 
@@ -497,12 +516,14 @@ export class ExerciseStateService<
     this._totalCorrectAnswers.set(0);
     this._totalQuestions.set(0);
     this.exerciseLogic().reset?.();
+    this._progress.restartTiming();
     this.nextQuestion();
   }
 
   ngOnDestroy(): void {
     this.stop();
     this._dronePlayer.stopDrone();
+    this._progress.leaveExercise();
     this._destroyed = true; // used to prevent playing of pending actions
   }
 

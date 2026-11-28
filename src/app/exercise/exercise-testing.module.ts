@@ -13,6 +13,8 @@ import { YouTubePlayerService } from '../services/you-tube-player.service';
 import { ModalFrameComponent } from '../shared/modal/modal-frame/modal-frame.component';
 import { ConsoleLogComponent } from '../shared/ng-utilities/console-log-component/console-log.component';
 import { createMockProviders } from '../shared/testing-utility';
+import { ProgressServiceMock } from '../progress/progress.service.mock';
+import { ProgressService } from '../progress/progress.service';
 import { Exercise } from './exercise-logic';
 import { provideMockExerciseService } from './exercise.mock.service';
 
@@ -32,6 +34,7 @@ import { provideMockExerciseService } from './exercise.mock.service';
       ExerciseSettingsDataService,
     ),
     provideMockExerciseService(),
+    ...createMockProviders(ProgressServiceMock, ProgressService),
     ...createMockProviders(PlayerMockService, PlayerService),
     ...createMockProviders(YouTubePlayerMockService, YouTubePlayerService),
   ],
