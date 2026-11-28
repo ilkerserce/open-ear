@@ -123,6 +123,8 @@ export const MIC_CONSTRAINTS: MediaStreamConstraints = {
 
 /** ~25 analyses per second. */
 export const ANALYSIS_INTERVAL_MS = 40;
+/** How long start() waits for the audio system to report 'running' before failing with 'audio-blocked'. */
+export const START_RUNNING_TIMEOUT_MS = 2500;
 /** How long the audio system may stay suspended/interrupted while listening before we give up. */
 const MAX_SUSPENDED_MS = 1000;
 
@@ -267,7 +269,7 @@ export class PitchDetectionService implements OnDestroy {
     }
 
     // Both calls happen synchronously inside the user gesture (needed on iOS Safari).
-    const resumed = context.resume().catch(() => undefined);
+    context.resume().catch(() => undefined);
     let stream: MediaStream;
     try {
       stream = await mediaDevices.getUserMedia(MIC_CONSTRAINTS);
@@ -289,15 +291,30 @@ export class PitchDetectionService implements OnDestroy {
       return this._fail('interrupted');
     }
 
-    // resume() never settles if the browser still blocks audio (start() not called from a tap);
-    // don't hang in 'starting' because of that.
-    await Promise.race([resumed, delay(1000)]);
-    if (context.state !== 'running') {
-      await Promise.race([context.resume().catch(() => undefined), delay(500)]);
+    // Wait for the audio system to run. resume() never settles if the browser blocks audio (start()
+    // not called from a tap), and iOS may briefly report 'suspended' / 'interrupted' right after the
+    // microphone opens - so poll the state for a while instead of judging it once.
+    const waitStartedAt = Date.now();
+    let resumedAgain = false;
+    while (
+      context.state !== 'running' &&
+      generation === this._generation &&
+      Date.now() - waitStartedAt < START_RUNNING_TIMEOUT_MS
+    ) {
+      if (!resumedAgain && Date.now() - waitStartedAt >= 1000) {
+        resumedAgain = true;
+        context.resume().catch(() => undefined);
+      }
+      await delay(100);
     }
     if (generation !== this._generation) {
       stopTracks(stream);
       return false;
+    }
+    if (isPageHidden()) {
+      // the user left the app while we waited for the audio system
+      stopTracks(stream);
+      return this._fail('interrupted');
     }
     if (context.state !== 'running') {
       // suspended (no user gesture) or 'interrupted' (iOS, e.g. a phone call): the analyser would

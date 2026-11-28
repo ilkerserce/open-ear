@@ -8,6 +8,7 @@ import {
   PitchAudioContext,
   PitchDetectionService,
   PitchReading,
+  START_RUNNING_TIMEOUT_MS,
   mapGetUserMediaError,
 } from './pitch-detection.service';
 
@@ -277,6 +278,88 @@ describe('PitchDetectionService', () => {
     expect(
       mic.destination.stream.getTracks().every((t) => t.readyState === 'ended'),
     ).toBeTrue();
+  });
+
+  /** The real analysis context, but reporting `state` as `reportedState` while `override` is true. */
+  function flakyContext(reportedState: string) {
+    const control = { override: true };
+    const context = {
+      get sampleRate() {
+        return analysisContext.sampleRate;
+      },
+      get state() {
+        return control.override ? reportedState : analysisContext.state;
+      },
+      get destination() {
+        return analysisContext.destination;
+      },
+      resume: () => analysisContext.resume(),
+      createMediaStreamSource: (s: MediaStream) =>
+        analysisContext.createMediaStreamSource(s),
+      createAnalyser: () => analysisContext.createAnalyser(),
+      createGain: () => analysisContext.createGain(),
+    } as unknown as PitchAudioContext;
+    return { context, control };
+  }
+
+  it('tolerates the audio system briefly reporting suspended/interrupted after the mic opens (iOS)', async () => {
+    const { context, control } = flakyContext('interrupted');
+    const service = setup(
+      () => ({ getUserMedia: mic.getUserMedia }),
+      () => context,
+    );
+    setTimeout(() => (control.override = false), 1200);
+    expect(await service.start()).toBeTrue();
+    expect(service.status()).toBe('listening');
+    expect(service.error()).toBeNull();
+    const reading = await waitForReading(service, (r) => r.letterName === 'A4');
+    expect(reading?.letterName).toBe('A4');
+    service.stop();
+  });
+
+  it('fails with audio-blocked only if the audio system stays suspended', async () => {
+    const { context } = flakyContext('suspended');
+    const service = setup(
+      () => ({ getUserMedia: mic.getUserMedia }),
+      () => context,
+    );
+    const startedAt = performance.now();
+    expect(await service.start()).toBeFalse();
+    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(
+      START_RUNNING_TIMEOUT_MS - 50,
+    );
+    expect(service.error()).toBe('audio-blocked');
+    expect(
+      mic.destination.stream.getTracks().every((t) => t.readyState === 'ended'),
+    ).toBeTrue();
+  });
+
+  it('does not start listening if the app was hidden while waiting for the audio system', async () => {
+    const { context, control } = flakyContext('suspended');
+    const service = setup(
+      () => ({ getUserMedia: mic.getUserMedia }),
+      () => context,
+    );
+    setTimeout(() => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'hidden',
+      });
+      control.override = false;
+    }, 300);
+    try {
+      expect(await service.start()).toBeFalse();
+      expect(service.error()).toBe('interrupted');
+      expect(service.isListening()).toBeFalse();
+      expect(
+        mic.destination.stream
+          .getTracks()
+          .every((t) => t.readyState === 'ended'),
+      ).toBeTrue();
+    } finally {
+      delete (document as any).visibilityState;
+    }
+    expect(document.visibilityState).toBe('visible');
   });
 
   it('stops with "interrupted" when the audio system gets suspended while listening', async () => {

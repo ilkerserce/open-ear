@@ -158,7 +158,7 @@ export class AkortPage implements OnDestroy {
       case 'error':
         return {
           ok: false,
-          text: 'Test tamamlanamadı: piyano sesleri yüklenemedi ya da çalınamadı. İnternet bağlantını kontrol edip tekrar dene.',
+          text: 'Test tamamlanamadı: piyano sesleri yüklenemedi ya da çalınamadı. Tekrar dene; sorun sürerse sayfayı yenile.',
         };
       case 'done':
         break;
