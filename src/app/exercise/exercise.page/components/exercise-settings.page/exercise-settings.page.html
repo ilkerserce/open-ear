@@ -57,35 +57,39 @@
       >
       </ion-toggle>
     </ion-item>
-    <ion-item>
-      <ion-label>
-        Soruyu otomatik cevapla
-        <app-field-info
-          message='Doğru cevap otomatik olarak gösterilir. Bunu "Çözülmeyi çal" ve "Sonraki soruyu otomatik çal" seçenekleriyle birlikte kullanarak soruların ve çözülmelerin art arda çalındığı bir "dinleme modu" oluşturabilir, müzikal hafızanı geliştirebilirsin.'
-        ></app-field-info>
-      </ion-label>
-      <ion-toggle
-        [formControl]="generalFormGroup.controls.answerQuestionAutomatically"
-      >
-      </ion-toggle>
-    </ion-item>
-    <ion-item class="exercise-settings__item --label-above">
-      <ion-label
-        >Tempo (BPM)
-        <app-field-info
-          message="Dakikadaki vuruş sayısı (BPM) cinsinden tempo. Soruların çalınma hızını buradan ayarlayabilirsin."
-        ></app-field-info
-      ></ion-label>
-      <ion-range
-        [formControl]="generalFormGroup.controls.bpm"
-        [max]="200"
-        [min]="40"
-        [snaps]="true"
-        [step]="1"
-        pin
-      >
-      </ion-range>
-    </ion-item>
+    @if (!hiddenGlobalSettings.includes('answerQuestionAutomatically')) {
+      <ion-item>
+        <ion-label>
+          Soruyu otomatik cevapla
+          <app-field-info
+            message='Doğru cevap otomatik olarak gösterilir. Bunu "Çözülmeyi çal" ve "Sonraki soruyu otomatik çal" seçenekleriyle birlikte kullanarak soruların ve çözülmelerin art arda çalındığı bir "dinleme modu" oluşturabilir, müzikal hafızanı geliştirebilirsin.'
+          ></app-field-info>
+        </ion-label>
+        <ion-toggle
+          [formControl]="generalFormGroup.controls.answerQuestionAutomatically"
+        >
+        </ion-toggle>
+      </ion-item>
+    }
+    @if (!hiddenGlobalSettings.includes('bpm')) {
+      <ion-item class="exercise-settings__item --label-above">
+        <ion-label
+          >Tempo (BPM)
+          <app-field-info
+            message="Dakikadaki vuruş sayısı (BPM) cinsinden tempo. Soruların çalınma hızını buradan ayarlayabilirsin."
+          ></app-field-info
+        ></ion-label>
+        <ion-range
+          [formControl]="generalFormGroup.controls.bpm"
+          [max]="200"
+          [min]="40"
+          [snaps]="true"
+          [step]="1"
+          pin
+        >
+        </ion-range>
+      </ion-item>
+    }
     <ion-item>
       <ion-label>
         Öğrenme modu

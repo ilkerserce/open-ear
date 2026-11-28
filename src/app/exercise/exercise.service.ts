@@ -10,6 +10,8 @@ import { intervalExercise } from './exercises/IntervalExercise/intervalExercise'
 import { notesInKeyExercise } from './exercises/NotesInKeyExercise/notesInKeyExercise';
 import { notesWithChordsExercise } from './exercises/NotesWithChords/notesWithChordsExercise';
 import { rhythmExercise } from './exercises/RhythmExercise/rhythmExercise';
+import { singBackExercise } from './exercises/SingExercise/singBackExercise';
+import { singDegreeExercise } from './exercises/SingExercise/singDegreeExercise';
 import { triadInversionExercise } from './exercises/TriadInversionExercise/triadInversionExercise';
 
 const exerciseList: Exercise[] = [
@@ -22,6 +24,8 @@ const exerciseList: Exercise[] = [
   triadInversionExercise,
   intervalExercise,
   rhythmExercise,
+  singBackExercise,
+  singDegreeExercise,
 ];
 
 @Injectable({

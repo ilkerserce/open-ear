@@ -1,0 +1,120 @@
+// The live note name follows the look of the Akort page (src/app/akort/akort.page.scss).
+.sing {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.target {
+  margin-bottom: 8px;
+}
+
+.target-caption {
+  font-size: 16px;
+  color: var(--ion-color-medium-shade);
+}
+
+.target-label {
+  font-size: 72px;
+  line-height: 1.1;
+  font-weight: 700;
+  color: var(--ion-color-primary);
+}
+
+.prompt {
+  font-size: 24px;
+  font-weight: 700;
+  min-height: 34px;
+  margin: 8px 0;
+  color: var(--ion-color-medium-shade);
+
+  &.go {
+    color: var(--ion-color-success-shade);
+    font-size: 30px;
+  }
+}
+
+.result {
+  margin: 8px 0;
+  text-align: left;
+
+  p {
+    font-size: 16px;
+  }
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.live {
+  margin: 4px 0;
+}
+
+.note-name {
+  font-size: 56px;
+  line-height: 1.1;
+  font-weight: 700;
+  min-height: 62px;
+  color: var(--ion-text-color, #000);
+  transition: color 0.15s;
+
+  .inactive & {
+    color: var(--ion-color-medium);
+  }
+
+  .in-tune & {
+    color: var(--ion-color-success-shade);
+  }
+}
+
+.details {
+  font-size: 16px;
+  min-height: 22px;
+  color: var(--ion-color-medium-shade);
+
+  .letter {
+    font-weight: 700;
+  }
+}
+
+.mic-button {
+  margin: 12px 0 4px;
+}
+
+.mic-note {
+  font-size: 13px;
+  color: var(--ion-color-medium-shade);
+  margin: 0 0 8px;
+}
+
+.mic-error {
+  margin: 8px 0;
+  text-align: left;
+
+  p {
+    margin-bottom: 8px;
+  }
+}
+
+.headphones {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--ion-color-medium-shade);
+  margin: 8px 0;
+
+  ion-icon {
+    font-size: 18px;
+  }
+}

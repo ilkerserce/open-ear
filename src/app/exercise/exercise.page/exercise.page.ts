@@ -1,6 +1,6 @@
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import {
   AlertController,
   Config,
@@ -23,6 +23,7 @@ import { AnswersLayoutComponent } from './components/answers-layout/answers-layo
 import { ExerciseSettingsPage } from './components/exercise-settings.page/exercise-settings.page';
 import { ExerciseToastersDirective } from './components/exercise-toasters.directive';
 import { MultiAnswerButtonComponent } from './components/multi-answer-button/multi-answer-button.component';
+import { SingPanelComponent } from './components/sing-panel/sing-panel.component';
 import { ExerciseExplanationService } from './state/exercise-explanation.service';
 import { ExerciseStateService } from './state/exercise-state.service';
 import { getCurrentAnswersLayout } from './utility/getCurrentAnswersLayout';
@@ -45,6 +46,7 @@ import AnswerConfig = Exercise.AnswerConfig;
     AnswerButtonComponent,
     MultiAnswerButtonComponent,
     AnswersLayoutComponent,
+    SingPanelComponent,
   ],
   hostDirectives: [ExerciseToastersDirective],
 })
@@ -57,6 +59,10 @@ export class ExercisePage extends BaseComponent {
   // iOS mode shows a text next to the back icon (defaults to English "Back")
   readonly backButtonText =
     inject(Config).get('mode') === 'ios' ? 'Geri' : null;
+
+  /** The user answers by singing into the microphone (see Exercise#answerMode) */
+  readonly isSingMode = this.state.exercise.answerMode === 'sing';
+  private readonly _singPanel = viewChild(SingPanelComponent);
 
   private _hideMessage = inject(ExerciseToastersDirective).hideMessage;
   private _developerModeActivationCount: number = 0;
@@ -140,6 +146,8 @@ export class ExercisePage extends BaseComponent {
       allAvailableAnswers: allAvailableAnswers,
       hiddenGlobalSettings: this.state.exercise.hiddenGlobalSettings ?? [],
     };
+    // the microphone is not needed (and not judged) while the settings are open
+    this._singPanel()?.stopListening();
     const modal = await this._modalController.create({
       component: ExerciseSettingsPage,
       componentProps: props,
@@ -157,6 +165,12 @@ export class ExercisePage extends BaseComponent {
         ...newSettings.exerciseSettings,
       },
     });
+    this._singPanel()?.syncWithQuestion();
+  }
+
+  ionViewWillLeave(): void {
+    // always release the microphone when leaving (the page may be kept in the navigation stack)
+    this._singPanel()?.stopListening();
   }
 
   private async _init(): Promise<void> {

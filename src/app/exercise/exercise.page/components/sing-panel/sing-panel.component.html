@@ -1,0 +1,124 @@
+<section class="sing" data-test="sing-panel">
+  @if (target()?.targetLabel; as targetLabel) {
+    <div class="target" data-test="sing-target">
+      <div class="target-caption" data-test="sing-target-caption">
+        Bu dereceyi söyle
+      </div>
+      <div class="target-label" data-test="sing-target-label">
+        {{ targetLabel }}
+      </div>
+    </div>
+  }
+
+  @if (resultView(); as view) {
+    <ion-card
+      class="result"
+      [class.ok]="view.ok"
+      [color]="view.ok ? 'success' : 'warning'"
+      data-test="sing-result"
+      aria-live="polite"
+    >
+      <ion-card-header>
+        <ion-card-title data-test="sing-result-title">{{
+          view.title
+        }}</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <p data-test="sing-result-detail">{{ view.detail }}</p>
+        @if (canRetry()) {
+          <div class="result-actions">
+            <ion-button
+              (click)="retry()"
+              fill="solid"
+              color="light"
+              data-test="sing-retry"
+            >
+              <ion-icon slot="start" name="mic"></ion-icon>
+              Tekrar dene
+            </ion-button>
+            @if (target()?.targetLabel) {
+              <ion-button
+                (click)="playReferenceNote()"
+                fill="outline"
+                color="dark"
+                data-test="sing-reference"
+              >
+                <ion-icon slot="start" name="musical-note"></ion-icon>
+                Doğru notayı dinle
+              </ion-button>
+            }
+          </div>
+        }
+      </ion-card-content>
+    </ion-card>
+  } @else {
+    <div
+      class="prompt"
+      [class.go]="phase() === 'ready'"
+      data-test="sing-prompt"
+      aria-live="polite"
+    >
+      {{ prompt() }}
+    </div>
+  }
+
+  @if (pitch.isListening() && !resultView()) {
+    <div
+      class="live"
+      [class.inactive]="!liveReading()"
+      [class.in-tune]="liveTuning() === 'in-tune'"
+    >
+      <div class="note-name" data-test="sing-live-note">
+        {{ liveLabel() ?? "–" }}
+      </div>
+      <div class="details">
+        @if (liveReading(); as r) {
+          @if (!target()?.targetLabel) {
+            <span class="letter">{{ r.letterName }}</span>
+          }
+        } @else {
+          <span>&nbsp;</span>
+        }
+      </div>
+      <app-pitch-meter
+        [cents]="liveCents()"
+        [inTuneCents]="inTuneCents()"
+      ></app-pitch-meter>
+    </div>
+  }
+
+  @if (!pitch.isListening()) {
+    <ion-button
+      class="mic-button"
+      [disabled]="pitch.status() === 'starting'"
+      (click)="startListening()"
+      expand="block"
+      size="large"
+      data-test="sing-mic"
+    >
+      <ion-icon slot="start" name="mic"></ion-icon>
+      Mikrofonu aç
+    </ion-button>
+    <p class="mic-note">
+      Ses yalnızca bu cihazda işlenir; kaydedilmez ve hiçbir yere gönderilmez.
+    </p>
+  }
+
+  @if (micError(); as error) {
+    <ion-card class="mic-error" color="warning" data-test="mic-error">
+      <ion-card-header>
+        <ion-card-title>{{ error.title }}</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        @for (line of error.body; track line) {
+          <p>{{ line }}</p>
+        }
+      </ion-card-content>
+    </ion-card>
+  }
+
+  <p class="headphones" data-test="sing-headphones">
+    <ion-icon name="headset-outline" aria-hidden="true"></ion-icon>
+    Kulaklık takman önerilir.
+  </p>
+</section>

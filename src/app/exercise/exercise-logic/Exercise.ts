@@ -73,6 +73,34 @@ export interface NotesQuestion<GAnswer extends string = string>
    * Overrides the instrument chosen in the global settings for everything this question plays
    * */
   instrument?: PlayableInstrumentName;
+  /**
+   * What to sing, for exercises answered by singing (see Exercise#answerMode)
+   * */
+  sing?: SingTarget<GAnswer>;
+}
+
+/**
+ * The target of a question that is answered by singing into the microphone.
+ * Plain data only: in learning mode questions are saved as JSON.
+ * */
+export interface SingTarget<GAnswer extends string = string> {
+  /** Pitch class to sing, 0 = C … 11 = B. Any octave counts. */
+  pitchClass: number;
+  /** How far from the target pitch still counts as right, in cents (100 cents = one semitone) */
+  toleranceCents: number;
+  /**
+   * The answer given when a pitch class is sung (index = pitch class).
+   * The target's entry is the segment's rightAnswer.
+   * */
+  answerByPitchClass: GAnswer[];
+  /** What the user sees for each sung pitch class (index = pitch class), e.g. "Mi" or "3" */
+  labelByPitchClass: string[];
+  /** Shown as "what to sing" (e.g. a scale degree). Omitted when the user finds it by ear. */
+  targetLabel?: string;
+  /** The target in a comfortable octave, played by "Doğru notayı dinle" */
+  referenceNote: Note;
+  /** Answer recorded when the right note is sung too far out of tune (a wrong attempt) */
+  offPitchAnswer: GAnswer;
 }
 
 export interface YouTubeQuestion<GAnswer extends string = string>
@@ -564,8 +592,17 @@ export interface Exercise<
    * Global settings that have no effect in this exercise, and are therefore not shown
    * */
   readonly hiddenGlobalSettings?: ReadonlyArray<
-    keyof Pick<GlobalExerciseSettings, 'instrument' | 'playCadence'>
+    keyof Pick<
+      GlobalExerciseSettings,
+      'instrument' | 'playCadence' | 'answerQuestionAutomatically' | 'bpm'
+    >
   >;
+  /**
+   * 'buttons' (default): the user taps answer buttons.
+   * 'sing': the user sings into the microphone and the app judges the pitch;
+   * every question must then have a single segment and a `sing` target.
+   * */
+  readonly answerMode?: 'buttons' | 'sing';
 
   logic(settings: GSettings): ExerciseLogic<GAnswer>;
 }
