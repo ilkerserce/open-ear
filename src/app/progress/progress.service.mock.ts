@@ -13,6 +13,10 @@ export class ProgressServiceMock implements PublicMembers<ProgressService> {
   async leaveExercise(): Promise<void> {}
   async flush(): Promise<void> {}
   async reset(): Promise<void> {}
+  readonly readFailureCount = 0;
+  async getResetMarker() {
+    return null;
+  }
   async hasAnyData() {
     return false;
   }
