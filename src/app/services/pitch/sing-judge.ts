@@ -71,12 +71,32 @@ export const SING_MAX_DRIFT_SEMITONES = 0.25;
 export const SING_WRONG_DECIDE_MS = 1200;
 /** The voice counts as ended after this long without a clear pitch. */
 export const SING_END_SILENCE_MS = 400;
-/** Gives up this long after "Şimdi söyle!". */
+/** Gives up this long after "Şimdi söyle!" (but not while the user is singing, see below). */
 export const SING_TIMEOUT_MS = 8000;
+/**
+ * A voice that is still going at SING_TIMEOUT_MS gets this much longer to end or become steady
+ * (so an attempt started at 7.7 s is not cut off), then the attempt ends anyway.
+ */
+export const SING_TIMEOUT_EXTENSION_MS = 4000;
 /** Hint the user to be quiet first after hearing pitched sound this long while waiting for silence. */
 export const SING_NOISY_HINT_MS = 800;
-/** Nominal time between two analyses (PitchDetectionService.ANALYSIS_INTERVAL_MS). */
+/**
+ * Waiting this long for silence (e.g. a constant hum in the room) offers to listen anyway
+ * ({@link SingJudge.isStuckWaitingForQuiet}, {@link SingJudge.listenAnyway}).
+ */
+export const SING_STUCK_WAITING_MS = 5000;
+/**
+ * Nominal time between two analyses (PitchDetectionService.ANALYSIS_INTERVAL_MS). The judge measures
+ * the actual spacing of the frames it gets (slow phones, busy pages) and uses that instead.
+ */
 const FRAME_MS = 40;
+/** The measured frame spacing is clamped to this range (ms). */
+const MIN_FRAME_MS = 10;
+const MAX_FRAME_MS = 250;
+/** Gaps longer than this are pauses (e.g. a hidden page), not the frame spacing. */
+const MAX_GAP_MS = 1000;
+/** Number of recent frame gaps the spacing is measured from. */
+const GAP_SAMPLES = 15;
 
 export type SingPhase =
   /** The app's own sound may still be audible: nothing is judged. */
@@ -165,8 +185,54 @@ export class SingJudge {
   private _lastStable: SingMeasurement | null = null;
   private _stableWrongSince: number | null = null;
   private _lastAudibleUntil = -Infinity;
+  private _waitingSince: number | null = null;
+  private _lastFrameTime: number | null = null;
+  private _gaps: number[] = [];
 
   constructor(readonly options: SingJudgeOptions) {}
+
+  /**
+   * The time between two frames (ms): the median of the recent gaps, the nominal 40 ms until a few
+   * frames came in.
+   */
+  get frameMs(): number {
+    if (this._gaps.length < 3) {
+      return FRAME_MS;
+    }
+    const sorted = [...this._gaps].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    return Math.min(MAX_FRAME_MS, Math.max(MIN_FRAME_MS, median));
+  }
+
+  /**
+   * True after waiting SING_STUCK_WAITING_MS for a moment of silence that never came (a constant
+   * sound in the room). {@link listenAnyway} can then skip the silence.
+   */
+  get isStuckWaitingForQuiet(): boolean {
+    return (
+      this._phase === 'waiting-quiet' &&
+      this._waitingSince !== null &&
+      this._lastFrameTime !== null &&
+      this._lastFrameTime - this._waitingSince >= SING_STUCK_WAITING_MS
+    );
+  }
+
+  /**
+   * Starts listening without the moment of silence ("Yine de dinle"). Only possible while waiting
+   * for silence, i.e. when the app's own sound already ended (with the margin); a new playback still
+   * blocks judging as usual. Returns whether it started listening.
+   */
+  listenAnyway(): boolean {
+    if (this._phase !== 'waiting-quiet' || this._lastFrameTime === null) {
+      return false;
+    }
+    this._phase = 'ready';
+    this._readyAt = this._lastFrameTime;
+    this._noisySince = null;
+    this._lastClearAt = null;
+    this._waitingSince = null;
+    return true;
+  }
 
   get phase(): SingPhase {
     return this._phase;
@@ -202,6 +268,7 @@ export class SingJudge {
       return null;
     }
     const t = frame.time;
+    this._measureFrameSpacing(t);
 
     if (audibleUntil !== this._lastAudibleUntil) {
       // the app played something: whatever was collected may have been (or overlapped) its sound
@@ -222,6 +289,9 @@ export class SingJudge {
     const clear = isClearFrame(frame.reading);
 
     if (this._phase === 'blocked' || this._phase === 'waiting-quiet') {
+      if (this._phase === 'blocked') {
+        this._waitingSince = t;
+      }
       this._phase = 'waiting-quiet';
       if (clear) {
         this._quietSince = null;
@@ -238,12 +308,14 @@ export class SingJudge {
         this._readyAt = t;
         this._noisySince = null;
         this._lastClearAt = null;
+        this._waitingSince = null;
       }
       return null;
     }
 
     // 'ready' or 'hearing': collect
     const readyAt = this._readyAt!;
+    const frameMs = this.frameMs;
     this._frames.push({
       time: t,
       midi: clear ? frame.reading!.exactMidi : null,
@@ -265,14 +337,14 @@ export class SingJudge {
       // the first frame of an utterance already holds ~1 frame of audio
       this._longestUtteranceMs = Math.max(
         this._longestUtteranceMs,
-        t - this._heardSince + FRAME_MS,
+        t - this._heardSince + frameMs,
       );
 
       // judged only once the voice itself has lasted the whole hold time
       const stable =
         t - readyAt >= SING_HOLD_MS &&
-        t - this._heardSince + FRAME_MS >= SING_HOLD_MS
-          ? this._measureStableWindow(t)
+        t - this._heardSince + frameMs >= SING_HOLD_MS
+          ? this._measureStableWindow(t, frameMs)
           : null;
       if (stable) {
         if (this._isWithinTolerance(stable)) {
@@ -298,7 +370,13 @@ export class SingJudge {
       });
     }
 
-    if (t - readyAt >= SING_TIMEOUT_MS) {
+    const stillSinging =
+      this._lastClearAt !== null && t - this._lastClearAt < SING_END_SILENCE_MS;
+    if (
+      t - readyAt >= SING_TIMEOUT_MS &&
+      (!stillSinging ||
+        t - readyAt >= SING_TIMEOUT_MS + SING_TIMEOUT_EXTENSION_MS)
+    ) {
       if (this._lastStable) {
         return this._finish(this._judged(this._lastStable));
       }
@@ -359,13 +437,37 @@ export class SingJudge {
     this._longestUtteranceMs = 0;
     this._lastStable = null;
     this._stableWrongSince = null;
+    this._waitingSince = null;
+  }
+
+  private _measureFrameSpacing(t: number): void {
+    if (this._lastFrameTime !== null) {
+      const gap = t - this._lastFrameTime;
+      if (gap > 0 && gap <= MAX_GAP_MS) {
+        this._gaps.push(gap);
+        if (this._gaps.length > GAP_SAMPLES) {
+          this._gaps.shift();
+        }
+      }
+    }
+    this._lastFrameTime = t;
   }
 
   /** The steady pitch of the last SING_HOLD_MS, or null if the voice was not steady enough. */
-  private _measureStableWindow(t: number): SingMeasurement | null {
+  private _measureStableWindow(
+    t: number,
+    frameMs: number,
+  ): SingMeasurement | null {
     const frames = this._frames;
-    const minFrames = Math.floor(
-      (SING_HOLD_MS / FRAME_MS) * SING_MIN_AGREEING_SHARE,
+    // enough agreeing frames to cover 75% of the hold time at the actual frame spacing
+    const minFrames = Math.max(
+      3,
+      Math.floor((SING_HOLD_MS / frameMs) * SING_MIN_AGREEING_SHARE),
+    );
+    // each half of the window needs a few frames for the drift check (3 at 40 ms, 1 at 80+ ms)
+    const minFramesPerHalf = Math.max(
+      1,
+      Math.min(3, Math.floor((SING_HOLD_MS / 2 / frameMs) * 0.6)),
     );
     const clear = frames.filter((f) => f.midi !== null);
     if (clear.length < minFrames) {
@@ -392,7 +494,7 @@ export class SingJudge {
     const halfTime = t - SING_HOLD_MS / 2;
     const first = agreeing.filter((f) => f.time <= halfTime);
     const second = agreeing.filter((f) => f.time > halfTime);
-    if (first.length < 3 || second.length < 3) {
+    if (first.length < minFramesPerHalf || second.length < minFramesPerHalf) {
       return null;
     }
     const mean = (list: { midi: number }[]) =>

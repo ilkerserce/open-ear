@@ -22,6 +22,36 @@ const DEFAULT_INSTRUMENT_NAME: InstrumentName = 'piano';
  * _loadInstrument). Synthesized instruments release faster.
  * */
 export const NOTE_RELEASE_SECONDS = 1;
+/**
+ * Assumed output latency when the browser does not report one (iOS Safari has no
+ * AudioContext.outputLatency): Bluetooth and some phone outputs add a few hundred milliseconds.
+ */
+export const UNREPORTED_OUTPUT_LATENCY_SECONDS = 0.25;
+
+/**
+ * Seconds from now (the context's currentTime) until a note that starts at `time` (context time)
+ * and lasts `durationSeconds` has faded out of the speakers: its release plus the output latency.
+ */
+export function secondsUntilNoteIsSilent(
+  time: number,
+  durationSeconds: number,
+  context: Pick<
+    Partial<AudioContext>,
+    'currentTime' | 'outputLatency' | 'baseLatency'
+  >,
+): number {
+  const outputLatency =
+    typeof context.outputLatency === 'number'
+      ? context.outputLatency || context.baseLatency || 0
+      : (context.baseLatency || 0) + UNREPORTED_OUTPUT_LATENCY_SECONDS;
+  return (
+    time -
+    (context.currentTime ?? 0) +
+    durationSeconds +
+    NOTE_RELEASE_SECONDS +
+    outputLatency
+  );
+}
 
 // @ts-ignore
 const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -206,15 +236,11 @@ export class PlayerService {
    * Called when a note is handed to the audio system (Tone.js does this ~0.1 s ahead of `time`).
    * */
   private _noteTriggered(time: Seconds, durationSeconds: Seconds): void {
-    const rawContext = Tone.getContext().rawContext as Partial<AudioContext>;
-    const outputLatency =
-      rawContext.outputLatency || rawContext.baseLatency || 0;
-    const secondsFromNow =
-      time -
-      (rawContext.currentTime ?? 0) +
-      durationSeconds +
-      NOTE_RELEASE_SECONDS +
-      outputLatency;
+    const secondsFromNow = secondsUntilNoteIsSilent(
+      time,
+      durationSeconds,
+      Tone.getContext().rawContext as Partial<AudioContext>,
+    );
     this._audibleUntil = Math.max(
       this._audibleUntil,
       performance.now() + Math.max(0, secondsFromNow) * 1000,
@@ -400,7 +426,16 @@ export class PlayerService {
 
     const currentlyPlaying = new Tone.Part<Required<NoteEvent>>(
       (time, noteEvent: Required<NoteEvent>) => {
-        this._noteTriggered(time, Tone.Time(noteEvent.duration).toSeconds());
+        try {
+          this._noteTriggered(time, Tone.Time(noteEvent.duration).toSeconds());
+        } catch (e) {
+          // never let the bookkeeping silence a note; assume the sound lasts a while
+          this._audibleUntil = Math.max(
+            this._audibleUntil,
+            performance.now() + 5000,
+          );
+          console.error(e);
+        }
         instrument.triggerAttackRelease(
           noteEvent.notes,
           noteEvent.duration,

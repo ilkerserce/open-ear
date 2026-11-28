@@ -2,6 +2,8 @@ import {
   SING_GUARD_MARGIN_MS,
   SING_HOLD_MS,
   SING_QUIET_MS,
+  SING_STUCK_WAITING_MS,
+  SING_TIMEOUT_EXTENSION_MS,
   SING_TIMEOUT_MS,
   SING_TOLERANCE_CENTS,
   SingJudge,
@@ -25,6 +27,8 @@ function voiced(midi: number, confidence = 0.95, rms = 0.05): SingReading {
  */
 class Driver {
   time = 1000;
+  /** Time between two frames (a slow phone analyses less often). */
+  frameMs = FRAME_MS;
   results: SingResult[] = [];
 
   constructor(
@@ -37,7 +41,7 @@ class Driver {
     const end = this.time + ms;
     let i = 0;
     while (this.time < end) {
-      this.time += FRAME_MS;
+      this.time += this.frameMs;
       const result = this.judge.push(
         { time: this.time, reading: reading(this.time, i++) },
         this.audibleUntil(this.time),
@@ -337,6 +341,103 @@ describe('SingJudge', () => {
       driver.hold(52, end - driver.time);
       driver.silence(SING_GUARD_MARGIN_MS + SING_QUIET_MS + 200);
       expect(driver.hold(55, 3000)?.kind).toBe('wrong-note');
+    });
+  });
+  describe('frame spacing (slow phones analyse less often)', () => {
+    for (const frameMs of [40, 60, 80, 100]) {
+      it(`judges a steady note at ${frameMs} ms between frames`, () => {
+        const driver = newDriver('hard');
+        driver.frameMs = frameMs;
+        driver.silence(SING_QUIET_MS + 3 * frameMs);
+        expect(driver.judge.phase).toBe('ready');
+        driver.hold(52, SING_HOLD_MS + 3 * frameMs);
+        expect(driver.results.map((r) => r.kind)).toEqual(['correct']);
+        expect(driver.judge.frameMs).toBe(frameMs);
+      });
+
+      it(`judges a vibrato note at ${frameMs} ms between frames`, () => {
+        const driver = newDriver('medium');
+        driver.frameMs = frameMs;
+        driver.silence(SING_QUIET_MS + 3 * frameMs);
+        driver.feed(1500, (t) =>
+          voiced(52 + 0.3 * Math.sin((2 * Math.PI * 5.5 * t) / 1000)),
+        );
+        expect(driver.results.map((r) => r.kind)).toEqual(['correct']);
+      });
+
+      it(`still rejects a glide and a short note at ${frameMs} ms between frames`, () => {
+        const glide = newDriver();
+        glide.frameMs = frameMs;
+        glide.silence(SING_QUIET_MS + 3 * frameMs);
+        glide.feed(2600, (t) => voiced(48 + (3 * (t - 1000)) / 1000));
+        glide.silence(600);
+        expect(glide.results.map((r) => r.kind)).not.toContain('correct');
+
+        const short = newDriver();
+        short.frameMs = frameMs;
+        short.silence(SING_QUIET_MS + 3 * frameMs);
+        short.hold(52, SING_HOLD_MS - 2 * frameMs);
+        short.silence(800);
+        expect(short.results.map((r) => r.kind)).toEqual(['too-short']);
+      });
+    }
+  });
+
+  describe('timeout', () => {
+    it('does not cut off a voice that starts just before the timeout', () => {
+      const driver = readyDriver();
+      expect(driver.silence(SING_TIMEOUT_MS - 300)).toBeNull();
+      expect(driver.hold(52, 700)?.kind).toBe('correct');
+      expect(driver.results.length).toBe(1);
+    });
+
+    it('a wrong note started just before the timeout is still heard to the end', () => {
+      const driver = readyDriver();
+      driver.silence(SING_TIMEOUT_MS - 300);
+      driver.hold(55, 3000);
+      expect(driver.results.map((r) => r.kind)).toEqual(['wrong-note']);
+    });
+
+    it('a voice that never becomes steady ends the attempt a few seconds after the timeout', () => {
+      const driver = readyDriver();
+      driver.feed(SING_TIMEOUT_MS + SING_TIMEOUT_EXTENSION_MS + 400, (_t, i) =>
+        voiced(52 + (Math.floor(i / 4) % 2 ? 0.8 : -0.8)),
+      );
+      expect(driver.results.map((r) => r.kind)).toEqual(['unsteady']);
+    });
+  });
+
+  describe('a constant sound in the room ("Yine de dinle")', () => {
+    it('waiting for silence that never comes is reported, and listening can start anyway', () => {
+      const driver = newDriver();
+      expect(driver.judge.listenAnyway()).toBeFalse(); // nothing heard yet
+      driver.hold(43, SING_STUCK_WAITING_MS - 200); // a G2 hum
+      expect(driver.judge.phase).toBe('waiting-quiet');
+      expect(driver.judge.isStuckWaitingForQuiet).toBeFalse();
+      driver.hold(43, 400);
+      expect(driver.judge.isStuckWaitingForQuiet).toBeTrue();
+      expect(driver.judge.listenAnyway()).toBeTrue();
+      expect(driver.judge.phase).toBe('ready');
+      driver.hold(52, 800); // the user sings E over (louder than) the hum
+      expect(driver.results.map((r) => r.kind)).toEqual(['correct']);
+    });
+
+    it("cannot skip the app's own sound: not while it plays, and a new playback blocks again", () => {
+      const driver = newDriver();
+      driver.audibleUntil = () => Infinity;
+      driver.hold(52, SING_STUCK_WAITING_MS + 1000);
+      expect(driver.judge.phase).toBe('blocked');
+      expect(driver.judge.isStuckWaitingForQuiet).toBeFalse();
+      expect(driver.judge.listenAnyway()).toBeFalse();
+
+      const end = driver.time;
+      driver.audibleUntil = () => end;
+      driver.hold(43, SING_GUARD_MARGIN_MS + SING_STUCK_WAITING_MS + 200);
+      expect(driver.judge.listenAnyway()).toBeTrue();
+      driver.audibleUntil = () => Infinity; // "Tekrar dinle"
+      driver.hold(52, 2000);
+      expect(driver.judge.phase).toBe('blocked');
+      expect(driver.results).toEqual([]);
     });
   });
 });

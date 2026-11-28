@@ -2,17 +2,17 @@
   class="meter"
   [class.in-tune]="tuning() === 'in-tune'"
   [attr.aria-valuenow]="roundedCents()"
+  [attr.aria-valuemin]="-rangeCents()"
+  [attr.aria-valuemax]="rangeCents()"
   role="meter"
   aria-label="Sapma (sent)"
-  aria-valuemin="-50"
-  aria-valuemax="50"
   data-test="pitch-meter"
 >
   <div class="meter-track">
     <div
       class="in-tune-zone"
-      [style.left.%]="50 - inTuneCents()"
-      [style.width.%]="2 * inTuneCents()"
+      [style.left.%]="zoneLeftPercent()"
+      [style.width.%]="zoneWidthPercent()"
     ></div>
     <div class="tick" style="left: 0%"></div>
     <div class="tick" style="left: 25%"></div>
