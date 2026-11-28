@@ -449,12 +449,15 @@ describe(DailyPlanService.name, () => {
       await service.regeneratePlan();
       await service.setTargetMinutes(20);
       expect(view.plan.blocks.length).toBeGreaterThan(0);
+      expect(view.readOnly).toBeTrue();
+      expect((await service.setTargetMinutes(20)).readOnly).toBeTrue();
       expect(writes).not.toContain(PLAN_STORAGE_KEY);
       expect(storage.map.get(PLAN_STORAGE_KEY)).toBe(raw);
 
       // once reads work again, the unlock is still there
       failingReads.clear();
       const recovered = await service.getTodayPlan();
+      expect(recovered.readOnly).toBeUndefined();
       expect(recovered.plan.blocks[0].exerciseId).toBe('interval');
       expect(storedState().passedIds).toContain('noteInKey');
     });

@@ -192,6 +192,51 @@ describe(DailyPlanCardComponent.name, () => {
     expect(q('[data-test=plan-block]')).not.toBeNull();
   });
 
+  describe('when the data cannot be read (read-only plan)', () => {
+    beforeEach(async () => {
+      fixture.destroy();
+      await progress.flush();
+      const get = storage.get.bind(storage);
+      storage.get = async (key: string) => {
+        if (key === 'progressStats') {
+          throw new Error('IndexedDB is unavailable');
+        }
+        return get(key);
+      };
+      spyOn(console, 'error');
+      await create();
+    });
+
+    it('marks the view read-only and says so', () => {
+      expect(fixture.componentInstance.view()!.readOnly).toBeTrue();
+      expect(q('[data-test=plan-readonly]').textContent).toContain(
+        'Veriler şu an okunamadı',
+      );
+    });
+
+    it('disables "Planı yenile" and the 10/15/20 segment', async () => {
+      q('[data-test=plan-settings-toggle]').click();
+      await settle();
+      expect((q('[data-test=plan-refresh]') as HTMLIonButtonElement).disabled).toBeTrue();
+      expect((q('ion-segment') as HTMLIonSegmentElement).disabled).toBeTrue();
+    });
+
+    it('ignores a target change instead of pretending to apply it', async () => {
+      const before = fixture.componentInstance.view()!;
+      await fixture.componentInstance.setTarget('20');
+      await settle();
+      expect(fixture.componentInstance.view()!.targetMinutes).toBe(
+        before.targetMinutes,
+      );
+    });
+  });
+
+  it('is not read-only when everything can be read', () => {
+    expect(fixture.componentInstance.view()!.readOnly).toBeUndefined();
+    expect(q('[data-test=plan-readonly]')).toBeNull();
+    expect((q('[data-test=plan-refresh]') as HTMLIonButtonElement).disabled).toBeFalsy();
+  });
+
   it('makes no network requests of its own', () => {
     // The card only uses local storage and router links; nothing else to load.
     expect(el().querySelector('a[href^="http"]')).toBeNull();

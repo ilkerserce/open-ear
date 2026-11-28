@@ -41,6 +41,11 @@ export interface PlanView {
   allDone: boolean;
   /** "Planı yenile" istendi ama farklı bir plan çıkmadı; mevcut plan korundu. */
   refreshUnavailable?: boolean;
+  /**
+   * Veriler okunamadığı / güvenilmez olduğu için plan yalnızca gösterim amaçlıdır:
+   * süre seçimi ve "Planı yenile" çalışmaz (arayüzde devre dışı bırakılır).
+   */
+  readOnly?: boolean;
 }
 
 type PlanAction =
@@ -255,7 +260,7 @@ export class DailyPlanService {
       state.plan?.day === today
         ? state.plan
         : generatePlan(this._toInputs(today, state, data, availableIds, 0)).plan;
-    const view = this._buildView(plan, data.todayQuestions);
+    const view = { ...this._buildView(plan, data.todayQuestions), readOnly: true };
     return action.type === 'refresh'
       ? { ...view, refreshUnavailable: true }
       : view;

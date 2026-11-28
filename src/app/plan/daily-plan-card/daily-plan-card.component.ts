@@ -96,6 +96,7 @@ export class DailyPlanCardComponent implements OnInit {
   async setTarget(value: unknown): Promise<void> {
     const minutes = Number(value) as TargetMinutes;
     if (
+      this.view()?.readOnly ||
       !TARGET_MINUTE_OPTIONS.includes(minutes) ||
       minutes === this.view()?.targetMinutes
     ) {

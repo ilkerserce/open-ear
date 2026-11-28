@@ -98,6 +98,7 @@
       <p class="muted">Günde kaç dakika çalışmak istersin?</p>
       <ion-segment
         [value]="v.targetMinutes"
+        [disabled]="!!v.readOnly"
         (ionChange)="setTarget($event.detail.value)"
         aria-label="Günlük hedef süre"
       >
@@ -110,7 +111,11 @@
     </div>
     }
 
-    @if (v.refreshUnavailable) {
+    @if (v.readOnly) {
+    <p class="plan-notice" data-test="plan-readonly" role="status">
+      Veriler şu an okunamadı; plan yalnızca gösteriliyor.
+    </p>
+    } @else if (v.refreshUnavailable) {
     <p class="plan-notice" data-test="plan-notice" role="status">
       Şu an başka bir seçenek yok; bu plan sana en uygunu.
     </p>
@@ -131,7 +136,7 @@
         fill="clear"
         size="small"
         data-test="plan-refresh"
-        [disabled]="busy()"
+        [disabled]="busy() || !!v.readOnly"
         (click)="regenerate()"
       >
         <ion-icon
