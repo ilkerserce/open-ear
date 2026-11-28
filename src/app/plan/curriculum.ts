@@ -70,6 +70,14 @@ export interface CurriculumStep {
   route?: string;
   /** `route` ile verilen ayrı sayfanın görünen adı. */
   title?: string;
+  /**
+   * İsteğe bağlı adım (örneğin mikrofon isteyen "Söyle" alıştırmaları): sonraki adımların
+   * açılmasını ASLA engellemez; zorunlu adımlar onu atlayarak sırayla açılır. Kullanıcının
+   * zorunlu ilerlemesi bu adımın yerine geldiğinde (önceki zorunlu adımların hepsi geçilince)
+   * planlara isteğe bağlı bir yan bölüm olarak girer; hiçbir zaman ana konu olmaz ve
+   * bitirilmese de günün antrenmanı tamamlanır.
+   */
+  optional?: boolean;
 }
 
 export const CURRICULUM: readonly CurriculumStep[] = [
@@ -108,6 +116,8 @@ export const CURRICULUM: readonly CurriculumStep[] = [
     secondsPerQuestion: 12,
     // "Kolay" (±50 sent) dar seçenekli bir başlangıç gibi kolaydır
     unlock: STRICT_UNLOCK_RULE,
+    // mikrofon ister: kullanmayanlar da müfredatta ilerleyebilsin
+    optional: true,
   },
   {
     exerciseId: 'chordTypeInKey',
@@ -120,6 +130,7 @@ export const CURRICULUM: readonly CurriculumStep[] = [
     hint: "Do, Re, Mi ile başla; rahatlayınca ayarlardan Fa ve Sol'u da ekle.",
     secondsPerQuestion: 15,
     unlock: STRICT_UNLOCK_RULE,
+    optional: true,
   },
   {
     exerciseId: 'commonChordProgression',

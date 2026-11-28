@@ -9,6 +9,7 @@ import {
 import {
   ExerciseSnapshot,
   LONG_GAP_DAYS,
+  MAX_BLOCKS,
   MIN_BLOCKS,
   PlanInputs,
   UNLOCK_MIN_ACCURACY,
@@ -234,13 +235,8 @@ describe('daily plan generation', () => {
     });
 
     describe('default rule (e.g. Akor Türleri)', () => {
-      const passedIds = [
-        'noteInKey',
-        'interval',
-        'chordInKey',
-        'rhythm',
-        'singBack',
-      ];
+      // (the optional sing steps in between are not needed)
+      const passedIds = ['noteInKey', 'interval', 'chordInKey', 'rhythm'];
       function mainForChordType(snapshot: ExerciseSnapshot) {
         return generatePlan(
           inputs({ passedIds, snapshots: { chordTypeInKey: snapshot } }),
@@ -252,7 +248,7 @@ describe('daily plan generation', () => {
           mainForChordType(
             snap({ q7: UNLOCK_MIN_QUESTIONS, acc7: UNLOCK_MIN_ACCURACY }),
           ),
-        ).toBe('singDegree');
+        ).toBe('commonChordProgression');
       });
 
       it('does not unlock one question short', () => {
@@ -714,6 +710,156 @@ describe('daily plan generation', () => {
 
     it('never goes negative (e.g. progress data was reset)', () => {
       expect(blockProgress(block, 0)).toEqual({ done: 0, complete: false });
+    });
+  });
+  describe('optional steps (e.g. the "Söyle" exercises, which need the microphone)', () => {
+    const OPTIONAL_IDS = CURRICULUM.filter((s) => s.optional).map(
+      (s) => s.exerciseId,
+    );
+    const MANDATORY_IDS = ALL_IDS.filter((id) => !OPTIONAL_IDS.includes(id));
+    const snapshotsOf = (
+      exerciseIds: string[],
+      make: (id: string) => ExerciseSnapshot,
+    ) =>
+      exerciseIds.reduce<{ [id: string]: ExerciseSnapshot }>(
+        (all, id) => ({ ...all, [id]: make(id) }),
+        {},
+      );
+
+    it('the sing exercises are optional steps', () => {
+      expect(OPTIONAL_IDS).toEqual(['singBack', 'singDegree']);
+    });
+
+    it('a user who never sings still unlocks Akor Türleri and everything after it', () => {
+      // every mandatory step solid, the sing steps never practised
+      const snapshots = snapshotsOf(MANDATORY_IDS, () => solid());
+      const position = findCurriculumPosition(inputs({ snapshots }));
+      expect(position.allSolid).toBeTrue();
+      expect(position.passedIds).toEqual(MANDATORY_IDS);
+
+      // step by step: rhythm solid → Akor Türleri is next (Duyduğunu Söyle is skipped)
+      const upToRhythm = snapshotsOf(
+        ['noteInKey', 'interval', 'chordInKey', 'rhythm'],
+        () => solid(),
+      );
+      const plan = generatePlan(inputs({ snapshots: upToRhythm })).plan;
+      expect(plan.blocks[0].exerciseId).toBe('chordTypeInKey');
+      expect(plan.blocks[0].kind).toBe('main');
+      // Akor Türleri solid → Ortak Akor Dizileri (Dereceyi Söyle is skipped)
+      const next = generatePlan(
+        inputs({
+          snapshots: { ...upToRhythm, chordTypeInKey: solid() },
+        }),
+      ).plan;
+      expect(next.blocks[0].exerciseId).toBe('commonChordProgression');
+    });
+
+    it('appears as an optional side block once the mandatory steps before it are passed, never earlier', () => {
+      const before = generatePlan(
+        inputs({
+          snapshots: {
+            noteInKey: solid(),
+            interval: solid(),
+            chordInKey: snap({ q7: 10, daysAgo: 0 }),
+          },
+        }),
+      ).plan;
+      expect(ids(before.blocks)).not.toContain('singBack');
+      expect(ids(before.blocks)).not.toContain('singDegree');
+
+      const reached = generatePlan(
+        inputs({
+          passedIds: ['noteInKey', 'interval', 'chordInKey', 'rhythm'],
+          snapshots: { chordTypeInKey: snap({ q7: 10, daysAgo: 0 }) },
+        }),
+      ).plan;
+      const side = reached.blocks.find((b) => b.exerciseId === 'singBack')!;
+      expect(side).toBeDefined();
+      expect(side.kind).toBe('side');
+      expect(side.optional).toBeTrue();
+      expect(side.reason).toContain('İsteğe bağlı');
+      expect(reached.blocks.length).toBeLessThanOrEqual(MAX_BLOCKS);
+      expect(reached.blocks.length).toBeGreaterThanOrEqual(MIN_BLOCKS);
+      expect(ids(reached.blocks)).not.toContain('singDegree'); // not reached yet
+    });
+
+    it('never becomes the main block, not even when everything is solid or it is weak', () => {
+      const allSolid = snapshotsOf(ALL_IDS, (id) =>
+        solid(OPTIONAL_IDS.includes(id) ? 30 : 1),
+      );
+      const cases = [
+        inputs({ snapshots: allSolid }),
+        inputs({
+          passedIds: ['noteInKey', 'interval', 'chordInKey', 'rhythm'],
+          snapshots: {
+            singBack: snap({ q7: 40, acc7: 0.3, q14: 40, acc14: 0.3 }),
+          },
+        }),
+        inputs({ hasAnyData: false }),
+      ];
+      for (const input of cases) {
+        for (let variation = 0; variation < 5; variation++) {
+          const { plan } = generatePlan({ ...input, variation });
+          const main = plan.blocks.find((b) => b.kind === 'main')!;
+          expect(OPTIONAL_IDS).not.toContain(main.exerciseId);
+          for (const block of plan.blocks) {
+            if (OPTIONAL_IDS.includes(block.exerciseId)) {
+              expect(block.kind).toBe('side');
+            }
+          }
+        }
+      }
+    });
+
+    it('does not crowd out the weak and review blocks (added only when there is room)', () => {
+      const plan = generatePlan(
+        inputs({
+          passedIds: ['noteInKey', 'interval', 'chordInKey', 'rhythm'],
+          snapshots: {
+            chordTypeInKey: snap({ q7: 10, daysAgo: 0 }),
+            interval: snap({ q7: 30, acc7: 0.5, q14: 30, acc14: 0.5, daysAgo: 1 }),
+            noteInKey: solid(5),
+            rhythm: solid(0),
+          },
+        }),
+      ).plan;
+      expect(kinds(plan.blocks)).toEqual(['main', 'weak', 'review', 'variety']);
+      expect(ids(plan.blocks)).not.toContain('singBack');
+    });
+
+    it('is deterministic: the same inputs give the same plan', () => {
+      const input = inputs({
+        passedIds: ['noteInKey', 'interval', 'chordInKey', 'rhythm', 'chordTypeInKey'],
+        snapshots: {
+          commonChordProgression: snap({ q7: 10, daysAgo: 0 }),
+          singBack: snap({ q7: 10, daysAgo: 4 }),
+        },
+      });
+      for (let variation = 0; variation < 4; variation++) {
+        const a = generatePlan({ ...input, variation });
+        const b = generatePlan(
+          JSON.parse(JSON.stringify({ ...input, variation })),
+        );
+        expect(b).toEqual(a);
+      }
+      // both sing steps are reached: "Planı yenile" can alternate between them
+      const sides = new Set(
+        [0, 1].map(
+          (variation) =>
+            generatePlan({ ...input, variation }).plan.blocks.find(
+              (b) => b.kind === 'side',
+            )?.exerciseId,
+        ),
+      );
+      expect(sides).toEqual(new Set(['singBack', 'singDegree']));
+    });
+
+    it('its own solid status is remembered, but never needed', () => {
+      const position = findCurriculumPosition(
+        inputs({ snapshots: { noteInKey: solid(), singBack: solid() } }),
+      );
+      expect(position.passedIds).toEqual(['noteInKey', 'singBack']);
+      expect(position.steps[position.currentIndex].exerciseId).toBe('interval');
     });
   });
 });

@@ -29,7 +29,7 @@
     </ion-card-title>
     <ion-card-subtitle data-test="plan-summary">
       Hedef: yaklaşık {{ v.targetMinutes }} dakika &middot;
-      {{ v.completedBlocks }}/{{ v.blocks.length }} bölüm tamam
+      {{ v.completedBlocks }}/{{ v.requiredBlocks }} bölüm tamam
     </ion-card-subtitle>
   </ion-card-header>
 
@@ -69,6 +69,11 @@
           <h3>
             {{ exerciseName(item.block.exerciseId) }}
             <span class="block-questions">{{ item.block.questions }} soru</span>
+            @if (item.block.optional) {
+            <span class="block-optional" data-test="plan-block-optional"
+              >isteğe bağlı</span
+            >
+            }
           </h3>
           <p class="block-reason">{{ item.block.reason }}</p>
           @if (!item.progress.complete && i === firstIncompleteIndex() &&

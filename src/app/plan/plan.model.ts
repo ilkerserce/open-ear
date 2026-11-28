@@ -22,7 +22,9 @@ export type PlanBlockKind =
   /** Plan 3 bölüme ulaşsın diye: bir süredir çalışılmayan açık konu. */
   | 'extra'
   /** Plan 3 bölüme ulaşsın diye: sıradaki (henüz açılmamış) konuya kısa bakış. */
-  | 'preview';
+  | 'preview'
+  /** İsteğe bağlı bir adım (CurriculumStep.optional), örneğin "Söyle" alıştırmaları. */
+  | 'side';
 
 export interface PlanBlock {
   exerciseId: string;
@@ -33,6 +35,8 @@ export interface PlanBlock {
   reason: string;
   /** Önerilen ayar için kısa ipucu (Türkçe). Ayarlar ASLA otomatik değiştirilmez. */
   hint?: string;
+  /** İsteğe bağlı bölüm: bitirilmese de günün antrenmanı tamamlanmış sayılır. */
+  optional?: true;
   /**
    * Plan oluşturulduğunda bu alıştırmada BUGÜN zaten cevaplanmış soru sayısı.
    * Tamamlanma = şu anki bugünkü sayı - baseline.
