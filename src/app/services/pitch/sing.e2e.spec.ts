@@ -158,7 +158,8 @@ describe('Söyle end to end (real piano → real detector → judge, no speaker/
     );
     await playing;
     expect(heardDuringPlayback).toBeGreaterThan(20); // the note still sounded
-    expect(player.getAudibleUntil() - performance.now()).toBeGreaterThan(3500);
+    // 5 s from the note's start (a normal note ends 0.8-1.8 s after playPart resolves)
+    expect(player.getAudibleUntil() - performance.now()).toBeGreaterThan(2500);
   }, 20000);
 
   it('the piano tail, then the user sings F: wrong note', async () => {

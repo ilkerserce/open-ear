@@ -234,7 +234,13 @@ describe('daily plan generation', () => {
     });
 
     describe('default rule (e.g. Akor Türleri)', () => {
-      const passedIds = ['noteInKey', 'interval', 'chordInKey', 'rhythm'];
+      const passedIds = [
+        'noteInKey',
+        'interval',
+        'chordInKey',
+        'rhythm',
+        'singBack',
+      ];
       function mainForChordType(snapshot: ExerciseSnapshot) {
         return generatePlan(
           inputs({ passedIds, snapshots: { chordTypeInKey: snapshot } }),
@@ -246,7 +252,7 @@ describe('daily plan generation', () => {
           mainForChordType(
             snap({ q7: UNLOCK_MIN_QUESTIONS, acc7: UNLOCK_MIN_ACCURACY }),
           ),
-        ).toBe('commonChordProgression');
+        ).toBe('singDegree');
       });
 
       it('does not unlock one question short', () => {

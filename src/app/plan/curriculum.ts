@@ -102,9 +102,24 @@ export const CURRICULUM: readonly CurriculumStep[] = [
     unlock: STRICT_UNLOCK_RULE,
   },
   {
+    exerciseId: 'singBack',
+    why: 'Duyduğun notayı sesinle söylemeyi öğretir; kulağın ve sesin birlikte gelişir.',
+    hint: "Kulaklık tak ve Zorluk'u Kolay bırak; rahatlayınca Orta'ya geç.",
+    secondsPerQuestion: 12,
+    // "Kolay" (±50 sent) dar seçenekli bir başlangıç gibi kolaydır
+    unlock: STRICT_UNLOCK_RULE,
+  },
+  {
     exerciseId: 'chordTypeInKey',
     why: 'Bir akorun büyük (neşeli) mi küçük (hüzünlü) mü olduğunu duymayı öğretir.',
     secondsPerQuestion: 25,
+  },
+  {
+    exerciseId: 'singDegree',
+    why: 'Tonun içindeki dereceleri (Do, Re, Mi...) duymanın yanında sesinle bulmayı da öğretir.',
+    hint: "Do, Re, Mi ile başla; rahatlayınca ayarlardan Fa ve Sol'u da ekle.",
+    secondsPerQuestion: 15,
+    unlock: STRICT_UNLOCK_RULE,
   },
   {
     exerciseId: 'commonChordProgression',
