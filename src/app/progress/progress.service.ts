@@ -1,20 +1,31 @@
-import { Injectable, InjectionToken, inject } from '@angular/core';
+import {
+  Injectable,
+  InjectionToken,
+  NgZone,
+  OnDestroy,
+  inject,
+} from '@angular/core';
 import { StorageService } from '../storage/storage.service';
 import {
   DailyStats,
-  ExerciseCounters,
   ExerciseStats,
+  FLUSH_DELAY_MS,
+  FLUSH_RETRY_MS,
   IDLE_GAP_CAP_MS,
+  PROGRESS_BACKUP_KEY_PREFIX,
   PROGRESS_STORAGE_KEY,
   ProgressData,
+  StoredExerciseDay,
   Streak,
   addDays,
   calculateStreak,
   dailyStatsInRange,
   emptyProgressData,
   exerciseStatsInRange,
+  isProgressEmpty,
+  mergeProgress,
+  parseStoredProgress,
   pruneOldDays,
-  sanitizeProgressData,
   toDayKey,
 } from './progress.model';
 
@@ -22,6 +33,23 @@ import {
 export const PROGRESS_NOW = new InjectionToken<() => Date>('PROGRESS_NOW', {
   providedIn: 'root',
   factory: () => () => new Date(),
+});
+
+/**
+ * Aynı anda açık birden çok sekmenin okuma-değiştirme-yazma işlemlerini
+ * birbirinden ayırmak için kilit. Varsayılan: Web Locks API (yoksa kilitsiz).
+ */
+export type ProgressLock = <T>(fn: () => Promise<T>) => Promise<T>;
+export const PROGRESS_LOCK = new InjectionToken<ProgressLock>('PROGRESS_LOCK', {
+  providedIn: 'root',
+  factory:
+    () =>
+    <T>(fn: () => Promise<T>): Promise<T> => {
+      const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
+      return locks?.request
+        ? locks.request('open-ear-progress', fn)
+        : fn();
+    },
 });
 
 /** Gün veya Date; gün için yerel 'YYYY-MM-DD' kullanılır. */
@@ -44,76 +72,134 @@ export interface ExerciseTrend {
  * günlük toplamlar Ionic Storage içinde 'progressStats' anahtarında tutulur.
  *
  * Yazma (egzersiz akışı tarafından çağrılır): recordActivity, recordWrongAttempt,
- * recordQuestionAnswered. Okuma (sorgu API'si): getDailyStats, getRecentDailyStats,
- * getExerciseStats, getAllExerciseStats, getExerciseTrend, getStreak,
- * getLastPracticedAt, getLastPracticedMap, hasAnyData.
+ * recordQuestionAnswered, restartTiming, leaveExercise, flush.
+ * Okuma (sorgu API'si): getDailyStats, getRecentDailyStats, getExerciseStats,
+ * getAllExerciseStats, getExerciseTrend, getStreak, getLastPracticedAt,
+ * getLastPracticedMap, hasAnyData.
  *
  * "Soru" burada egzersiz ekranındaki sayaçla aynıdır: cevaplanan her parça (segment).
+ *
+ * Saklama tasarımı (veri kaybını önlemek için):
+ * - Kayıtlar önce bellekteki "bekleyen fark" (`_pending`) içine eklenir; disk
+ *   değil yalnızca bu fark değişir. Sorgular diskteki veri + bekleyen farkı birleştirir.
+ * - Fark, kısa bir gecikmeyle (ve sekme gizlenirken/kapanırken) diske yazılır:
+ *   kilit altında diski YENİDEN okur, farkı üstüne ekler, geri yazar. Böylece
+ *   başka sekmelerin yazdıkları ezilmez ve hiçbir artış kaybolmaz.
+ * - Diskte tanınmayan bir değer varsa ezilmeden önce yedeklenir; okuma/yazma
+ *   hatasında fark bellekte tutulur ve sonra yeniden denenir.
  */
 @Injectable({
   providedIn: 'root',
 })
-export class ProgressService {
+export class ProgressService implements OnDestroy {
   private readonly _storage = inject(StorageService);
   private readonly _now = inject(PROGRESS_NOW);
+  private readonly _lock = inject(PROGRESS_LOCK);
+  private readonly _zone = inject(NgZone);
 
-  private _data: ProgressData | null = null;
+  /** Henüz diske yazılmamış artışlar. */
+  private _pending: ProgressData = emptyProgressData();
+  private _flushTimer: ReturnType<typeof setTimeout> | null = null;
   private _queue: Promise<unknown> = Promise.resolve();
 
   // Etkileşim zamanı takibi (yalnızca bellekte)
   private _lastInteractionAt: number | null = null;
   private _lastInteractionExerciseId: string | null = null;
 
+  private readonly _onVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') {
+      this.flush();
+    }
+  };
+  private readonly _onPageHide = () => {
+    this.flush();
+  };
+
+  constructor() {
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this._onVisibilityChange);
+      window.addEventListener('pagehide', this._onPageHide);
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this._onVisibilityChange);
+      window.removeEventListener('pagehide', this._onPageHide);
+    }
+    this._clearTimer();
+  }
+
   // ---------------------------------------------------------------
-  // Yazma API'si
+  // Yazma API'si (eşzamanlı; belleği hemen günceller, yazma gecikmeli yapılır)
   // ---------------------------------------------------------------
 
   /**
    * Kullanıcı bir alıştırmada etkileşime girdi (örn. yeni soru istendi).
    * Yalnızca çalışma süresini günceller; soru sayısını değiştirmez.
    */
-  recordActivity(exerciseId: string): Promise<void> {
-    return this._record(exerciseId, {}, false);
+  recordActivity(exerciseId: string): void {
+    this._record(exerciseId, {}, false);
   }
 
   /** Bir yanlış deneme yapıldı. */
-  recordWrongAttempt(exerciseId: string): Promise<void> {
-    return this._record(exerciseId, { wrongAttempts: 1 }, true);
+  recordWrongAttempt(exerciseId: string): void {
+    this._record(exerciseId, { wrongAttempts: 1 }, true);
   }
 
   /**
    * Bir soru (parça) cevaplandı.
    * @param firstTryCorrect ilk denemede doğru mu (yanlış deneme olmadan)
    */
-  recordQuestionAnswered(
-    exerciseId: string,
-    firstTryCorrect: boolean,
-  ): Promise<void> {
-    return this._record(
+  recordQuestionAnswered(exerciseId: string, firstTryCorrect: boolean): void {
+    this._record(
       exerciseId,
       { questions: 1, correctFirstTry: firstTryCorrect ? 1 : 0 },
       true,
     );
   }
 
-  /** Tüm kayıtları siler. */
-  reset(): Promise<void> {
+  /**
+   * Süre ölçümünü sıfırlar: sonraki etkileşim, öncesindeki boşluk için süre
+   * eklemez. Alıştırma açılırken ve ayar/sıfırlama gibi araya giren işlemlerden
+   * sonra çağrılır (başka sayfada/ayar penceresinde geçen süre sayılmasın).
+   */
+  restartTiming(): void {
     this._lastInteractionAt = null;
     this._lastInteractionExerciseId = null;
-    return this._run(async () => {
-      this._data = emptyProgressData();
-      await this._save();
-    });
+  }
+
+  /** Alıştırmadan çıkıldı: süre ölçümünü sıfırlar ve bekleyen kayıtları yazar. */
+  leaveExercise(): Promise<void> {
+    this.restartTiming();
+    return this.flush();
+  }
+
+  /** Bekleyen kayıtları hemen diske yazar. */
+  flush(): Promise<void> {
+    return this._run(() => this._flushNow());
+  }
+
+  /** Tüm kayıtları siler (bekleyenler dahil). */
+  reset(): Promise<void> {
+    this.restartTiming();
+    this._clearTimer();
+    this._pending = emptyProgressData();
+    return this._run(() =>
+      this._lock(async () => {
+        await this._storage.set(PROGRESS_STORAGE_KEY, emptyProgressData());
+      }),
+    );
   }
 
   // ---------------------------------------------------------------
-  // Sorgu API'si (hepsi Promise döndürür; bekleyen yazmalar bittikten sonra okur)
+  // Sorgu API'si (hepsi Promise döndürür; henüz yazılmamış kayıtları da yansıtır)
   // ---------------------------------------------------------------
 
   /** En az bir soru cevaplanmış kayıt var mı? */
   hasAnyData(): Promise<boolean> {
-    return this._run(() =>
-      Object.values(this._data!.days).some((day) =>
+    return this._query((data) =>
+      Object.values(data.days).some((day) =>
         Object.values(day).some((s) => s.questions > 0),
       ),
     );
@@ -124,16 +210,16 @@ export class ProgressService {
    * artan tarih sırasıyla. Çalışılmayan günler sıfır değerlidir.
    */
   getDailyStats(from: DayInput, to: DayInput): Promise<DailyStats[]> {
-    return this._run(() =>
-      dailyStatsInRange(this._data!, this._key(from), this._key(to)),
+    return this._query((data) =>
+      dailyStatsInRange(data, this._key(from), this._key(to)),
     );
   }
 
   /** Bugün dahil son `days` gün (varsayılan 7). */
   getRecentDailyStats(days: number = 7): Promise<DailyStats[]> {
-    return this._run(() => {
+    return this._query((data) => {
       const today = toDayKey(this._now());
-      return dailyStatsInRange(this._data!, addDays(today, -(days - 1)), today);
+      return dailyStatsInRange(data, addDays(today, -(days - 1)), today);
     });
   }
 
@@ -145,9 +231,9 @@ export class ProgressService {
     exerciseId: string,
     range?: { from?: DayInput; to?: DayInput },
   ): Promise<ExerciseStats> {
-    return this._run(() =>
+    return this._query((data) =>
       exerciseStatsInRange(
-        this._data!,
+        data,
         exerciseId,
         range?.from ? this._key(range.from) : null,
         range?.to ? this._key(range.to) : null,
@@ -160,9 +246,9 @@ export class ProgressService {
     from?: DayInput;
     to?: DayInput;
   }): Promise<ExerciseStats[]> {
-    return this._run(() => {
+    return this._query((data) => {
       const ids = new Set<string>();
-      for (const day of Object.values(this._data!.days)) {
+      for (const day of Object.values(data.days)) {
         for (const [id, s] of Object.entries(day)) {
           if (s.questions > 0) {
             ids.add(id);
@@ -172,7 +258,7 @@ export class ProgressService {
       return [...ids]
         .map((id) =>
           exerciseStatsInRange(
-            this._data!,
+            data,
             id,
             range?.from ? this._key(range.from) : null,
             range?.to ? this._key(range.to) : null,
@@ -188,19 +274,14 @@ export class ProgressService {
     days: number = 7,
     minQuestions: number = 5,
   ): Promise<ExerciseTrend> {
-    return this._run(() => {
+    return this._query((data) => {
       const today = toDayKey(this._now());
       const recentFrom = addDays(today, -(days - 1));
       const previousTo = addDays(recentFrom, -1);
       const previousFrom = addDays(previousTo, -(days - 1));
-      const recent = exerciseStatsInRange(
-        this._data!,
-        exerciseId,
-        recentFrom,
-        today,
-      );
+      const recent = exerciseStatsInRange(data, exerciseId, recentFrom, today);
       const previous = exerciseStatsInRange(
-        this._data!,
+        data,
         exerciseId,
         previousFrom,
         previousTo,
@@ -218,25 +299,24 @@ export class ProgressService {
 
   /** Güncel/en uzun seri. Bugün çalışılmadıysa seri dünden devam eder. */
   getStreak(): Promise<Streak> {
-    return this._run(() =>
-      calculateStreak(this._data!, toDayKey(this._now())),
+    return this._query((data) =>
+      calculateStreak(data, toDayKey(this._now())),
     );
   }
 
   /** Bir alıştırmanın son çalışma zamanı; hiç çalışılmadıysa null. */
   getLastPracticedAt(exerciseId: string): Promise<Date | null> {
-    return this._run(
-      () =>
-        exerciseStatsInRange(this._data!, exerciseId, null, null)
-          .lastPracticedAt,
+    return this._query(
+      (data) =>
+        exerciseStatsInRange(data, exerciseId, null, null).lastPracticedAt,
     );
   }
 
   /** Alıştırma id -> son çalışma zamanı (yalnızca çalışılmış olanlar). */
   getLastPracticedMap(): Promise<{ [exerciseId: string]: Date }> {
-    return this._run(() => {
+    return this._query((data) => {
       const last: { [exerciseId: string]: number } = {};
-      for (const day of Object.values(this._data!.days)) {
+      for (const day of Object.values(data.days)) {
         for (const [id, s] of Object.entries(day)) {
           if (s.lastPracticedAt > (last[id] ?? 0)) {
             last[id] = s.lastPracticedAt;
@@ -259,31 +339,85 @@ export class ProgressService {
     return typeof day === 'string' ? day : toDayKey(day);
   }
 
-  /** Yazma/okuma işlemlerini sıraya dizer; veri ilk kullanımda yüklenir. */
-  private _run<T>(fn: () => T | Promise<T>): Promise<T> {
-    const result = this._queue.then(async () => {
-      if (!this._data) {
-        this._data = await this._load();
-      }
-      return fn();
-    });
-    // Bir işlem hata verse bile sıra durmasın
+  /** Diskle ilgili işlemleri sıraya dizer; bir işlem hata verse bile sıra durmaz. */
+  private _run<T>(fn: () => Promise<T>): Promise<T> {
+    const result = this._queue.then(fn);
     this._queue = result.catch(() => undefined);
     return result;
   }
 
-  private async _load(): Promise<ProgressData> {
-    try {
-      return sanitizeProgressData(await this._storage.get(PROGRESS_STORAGE_KEY));
-    } catch (e) {
-      console.error('İlerleme verisi okunamadı', e);
-      return emptyProgressData();
+  /** Disk + bekleyen farkın birleşimi üzerinde bir sorgu çalıştırır. */
+  private _query<T>(fn: (data: ProgressData) => T): Promise<T> {
+    return this._run(async () => {
+      let base = emptyProgressData();
+      try {
+        const parsed = parseStoredProgress(
+          await this._storage.get(PROGRESS_STORAGE_KEY),
+        );
+        if (parsed.kind !== 'unrecognized') {
+          base = parsed.data;
+        }
+      } catch (e) {
+        console.error('İlerleme verisi okunamadı', e);
+      }
+      return fn(mergeProgress(base, this._pending));
+    });
+  }
+
+  private _clearTimer(): void {
+    if (this._flushTimer !== null) {
+      clearTimeout(this._flushTimer);
+      this._flushTimer = null;
     }
   }
 
-  private async _save(): Promise<void> {
-    pruneOldDays(this._data!, toDayKey(this._now()));
-    await this._storage.set(PROGRESS_STORAGE_KEY, this._data);
+  private _scheduleFlush(delayMs: number): void {
+    if (this._flushTimer !== null) {
+      return;
+    }
+    // Zamanlayıcı Angular değişiklik algılamayı tetiklemesin
+    this._zone.runOutsideAngular(() => {
+      this._flushTimer = setTimeout(() => {
+        this._flushTimer = null;
+        this.flush();
+      }, delayMs);
+    });
+  }
+
+  /** Bekleyen farkı, diski yeniden okuyup üstüne ekleyerek yazar. */
+  private async _flushNow(): Promise<void> {
+    this._clearTimer();
+    if (isProgressEmpty(this._pending)) {
+      return;
+    }
+    const delta = this._pending;
+    this._pending = emptyProgressData();
+    try {
+      await this._lock(async () => {
+        const raw = await this._storage.get(PROGRESS_STORAGE_KEY);
+        const parsed = parseStoredProgress(raw);
+        let base: ProgressData;
+        if (parsed.kind === 'unrecognized') {
+          // Tanınmayan veriyi (örn. daha yeni bir sürümünkini) ezmeden önce yedekle.
+          // Yedek yazılamazsa hata fırlar ve hiçbir şey ezilmez.
+          await this._storage.set(
+            `${PROGRESS_BACKUP_KEY_PREFIX}${this._now().getTime()}`,
+            raw,
+          );
+          base = emptyProgressData();
+        } else {
+          base = parsed.data;
+        }
+        mergeProgress(base, delta);
+        pruneOldDays(base, toDayKey(this._now()));
+        await this._storage.set(PROGRESS_STORAGE_KEY, base);
+      });
+    } catch (e) {
+      // Fark kaybolmasın: geri koy ve sonra yeniden dene.
+      console.error('İlerleme kaydedilemedi', e);
+      mergeProgress(this._pending, delta);
+      this._scheduleFlush(FLUSH_RETRY_MS);
+    }
   }
 
   /** Önceki etkileşimden bu yana geçen süre (en fazla IDLE_GAP_CAP_MS). */
@@ -303,37 +437,36 @@ export class ProgressService {
 
   private _record(
     exerciseId: string,
-    delta: Partial<ExerciseCounters>,
+    delta: Partial<
+      Pick<
+        StoredExerciseDay,
+        'questions' | 'correctFirstTry' | 'wrongAttempts'
+      >
+    >,
     touchLastPracticed: boolean,
-  ): Promise<void> {
-    // Zaman damgası ve süre hesabı çağrı anında (eşzamanlı) yapılır.
+  ): void {
     const now = this._now();
     const nowMs = now.getTime();
     const creditMs = this._creditMs(exerciseId, nowMs);
     if (creditMs === 0 && Object.keys(delta).length === 0) {
-      return Promise.resolve();
+      return;
     }
-    return this._run(async () => {
-      const dayKey = toDayKey(now);
-      const day = (this._data!.days[dayKey] ??= {});
-      const entry = (day[exerciseId] ??= {
-        questions: 0,
-        correctFirstTry: 0,
-        wrongAttempts: 0,
-        practiceMs: 0,
-        lastPracticedAt: 0,
-      });
-      entry.questions += delta.questions ?? 0;
-      entry.correctFirstTry += delta.correctFirstTry ?? 0;
-      entry.wrongAttempts += delta.wrongAttempts ?? 0;
-      entry.practiceMs += creditMs;
-      if (touchLastPracticed) {
-        entry.lastPracticedAt = Math.max(entry.lastPracticedAt, nowMs);
-      }
-      await this._save();
-    }).catch((e) => {
-      // İstatistik yazılamasa da alıştırma akışı bozulmasın.
-      console.error('İlerleme kaydedilemedi', e);
+    const dayKey = toDayKey(now);
+    const day = (this._pending.days[dayKey] ??= {});
+    const entry = (day[exerciseId] ??= {
+      questions: 0,
+      correctFirstTry: 0,
+      wrongAttempts: 0,
+      practiceMs: 0,
+      lastPracticedAt: 0,
     });
+    entry.questions += delta.questions ?? 0;
+    entry.correctFirstTry += delta.correctFirstTry ?? 0;
+    entry.wrongAttempts += delta.wrongAttempts ?? 0;
+    entry.practiceMs += creditMs;
+    if (touchLastPracticed) {
+      entry.lastPracticedAt = Math.max(entry.lastPracticedAt, nowMs);
+    }
+    this._scheduleFlush(FLUSH_DELAY_MS);
   }
 }

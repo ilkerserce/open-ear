@@ -1,13 +1,18 @@
 import { TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
-import { provideAnswerReportingServiceMock } from '../services/answer-reporting.service.mock';
 import { ExerciseSettings } from '../exercise/exercise-logic/Exercise';
 import { ExerciseTestingModule } from '../exercise/exercise-testing.module';
 import { ExerciseStateService } from '../exercise/exercise.page/state/exercise-state.service';
 import { mockExercise } from '../exercise/mock-exercise';
+import { provideAnswerReportingServiceMock } from '../services/answer-reporting.service.mock';
 import { StorageService } from '../storage/storage.service';
-import { PROGRESS_NOW, ProgressService } from './progress.service';
 import { InMemoryStorage } from './in-memory-storage.testing';
+import { PROGRESS_STORAGE_KEY } from './progress.model';
+import {
+  PROGRESS_LOCK,
+  PROGRESS_NOW,
+  ProgressService,
+} from './progress.service';
 
 describe('progress recording from the exercise flow', () => {
   let state: ExerciseStateService<string, ExerciseSettings>;
@@ -26,9 +31,12 @@ describe('progress recording from the exercise flow', () => {
       providers: [
         ExerciseStateService,
         provideAnswerReportingServiceMock(),
-        // override the testing module's no-op storage with a working one
+        // override the testing module's no-op progress service with the real one
+        ProgressService,
         { provide: StorageService, useValue: storage },
         { provide: PROGRESS_NOW, useValue: () => new Date(nowMs) },
+        // Web Locks are real async and not tracked by fakeAsync
+        { provide: PROGRESS_LOCK, useValue: (fn: () => Promise<any>) => fn() },
       ],
     }).compileComponents();
     state = TestBed.inject(ExerciseStateService);
@@ -37,19 +45,32 @@ describe('progress recording from the exercise flow', () => {
     flush();
   }
 
-  async function stats() {
-    return progress.getExerciseStats(mockExercise.id);
+  function stats() {
+    let result: any;
+    progress.getExerciseStats(mockExercise.id).then((s) => (result = s));
+    flush();
+    return result;
+  }
+
+  function setAutoAnswer(enabled: boolean, flushTimers = true) {
+    state.updateSettings({
+      globalSettings: {
+        ...state.globalSettings(),
+        answerQuestionAutomatically: enabled,
+      },
+      exerciseSettings: state.exerciseSettings(),
+    });
+    if (flushTimers) {
+      flush();
+    }
   }
 
   it('records answers given on the first try', fakeAsync(() => {
     init();
     expect(state.answer('Answer 1')).toBeTrue();
     expect(state.answer('Answer 2')).toBeTrue();
-    flush();
 
-    let result: any;
-    stats().then((s) => (result = s));
-    flush();
+    const result = stats();
     expect(result.questions).toBe(2);
     expect(result.correctFirstTry).toBe(2);
     expect(result.wrongAttempts).toBe(0);
@@ -61,11 +82,8 @@ describe('progress recording from the exercise flow', () => {
     expect(state.answer('Wrong again')).toBeFalse();
     expect(state.answer('Answer 1')).toBeTrue(); // right, but after mistakes
     expect(state.answer('Answer 2')).toBeTrue(); // first try
-    flush();
 
-    let result: any;
-    stats().then((s) => (result = s));
-    flush();
+    const result = stats();
     expect(result.questions).toBe(2);
     expect(result.correctFirstTry).toBe(1);
     expect(result.wrongAttempts).toBe(2);
@@ -73,35 +91,41 @@ describe('progress recording from the exercise flow', () => {
 
   it('does not count answers given automatically by the app', fakeAsync(() => {
     init();
-    state.updateSettings({
-      globalSettings: {
-        ...state.globalSettings(),
-        answerQuestionAutomatically: true,
-      },
-      exerciseSettings: state.exerciseSettings(),
-    });
-    flush();
+    setAutoAnswer(true);
     nowMs += 100;
     state.playCurrentQuestion();
     flush();
 
-    let result: any;
-    stats().then((s) => (result = s));
-    flush();
     // the in-session counters (existing behaviour) still count them
     expect(state.totalQuestions()).toBe(2);
+    expect(stats().questions).toBe(0);
+  }));
+
+  it('records nothing at all (not even wrong attempts) in automatic answer mode', fakeAsync(() => {
+    init();
+    // don't run the timers: the app would answer the new question by itself
+    setAutoAnswer(true, false);
+    expect(state.answer('Wrong')).toBeFalse();
+    expect(state.answer('Answer 1')).toBeTrue();
+
+    const result = stats();
     expect(result.questions).toBe(0);
+    expect(result.wrongAttempts).toBe(0);
   }));
 
   it('persists what was answered so a reload still sees it', fakeAsync(() => {
     init();
     state.answer('Answer 1');
+    progress.flush();
     flush();
+    expect(storage.map.has(PROGRESS_STORAGE_KEY)).toBeTrue();
+
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         { provide: StorageService, useValue: storage },
         { provide: PROGRESS_NOW, useValue: () => new Date(nowMs) },
+        { provide: PROGRESS_LOCK, useValue: (fn: () => Promise<any>) => fn() },
       ],
     });
     const reloaded = TestBed.inject(ProgressService);
@@ -113,17 +137,41 @@ describe('progress recording from the exercise flow', () => {
     expect(questions).toBe(1);
   }));
 
+  it('writes pending records when the exercise page is left', fakeAsync(() => {
+    init();
+    state.answer('Answer 1');
+    expect(storage.map.has(PROGRESS_STORAGE_KEY)).toBeFalse();
+    state.ngOnDestroy();
+    flush();
+    expect(storage.map.has(PROGRESS_STORAGE_KEY)).toBeTrue();
+  }));
+
   it('counts time between asking and answering (capped)', fakeAsync(() => {
     init();
     nowMs += 25_000;
     state.answer('Answer 1');
     nowMs += 5 * 60_000;
     state.answer('Answer 2');
-    flush();
 
-    let result: any;
-    stats().then((s) => (result = s));
-    flush();
-    expect(result.practiceMs).toBe(25_000 + 60_000);
+    expect(stats().practiceMs).toBe(25_000 + 60_000);
+  }));
+
+  it('does not count time spent in the settings before the next question', fakeAsync(() => {
+    init();
+    state.answer('Answer 1');
+    nowMs += 50_000; // sitting in the settings modal
+    // saving settings starts a new question (mock exercise has no isQuestionValid)
+    setAutoAnswer(false);
+    nowMs += 5_000;
+    state.answer('Answer 1');
+
+    expect(stats().practiceMs).toBe(5_000);
+  }));
+
+  it('does not count time before entering the exercise', fakeAsync(() => {
+    init();
+    nowMs += 5_000;
+    state.answer('Answer 1');
+    expect(stats().practiceMs).toBe(5_000);
   }));
 });

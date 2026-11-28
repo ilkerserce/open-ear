@@ -4,7 +4,7 @@ import { AlertController, Config, IonicModule } from '@ionic/angular';
 import { ExerciseService } from '../exercise/exercise.service';
 import { ContentPaddingDirective } from '../shared/components/shared-components/content-padding.directive';
 import { DailyStats, Streak, fromDayKey, toDayKey } from './progress.model';
-import { ProgressService } from './progress.service';
+import { PROGRESS_NOW, ProgressService } from './progress.service';
 
 export interface ExerciseRow {
   id: string;
@@ -65,6 +65,7 @@ export class ProgressPage {
   private readonly _progress = inject(ProgressService);
   private readonly _exerciseService = inject(ExerciseService);
   private readonly _alertController = inject(AlertController);
+  private readonly _now = inject(PROGRESS_NOW);
 
   // iOS mode shows a text next to the back icon (defaults to English "Back")
   readonly backButtonText =
@@ -157,11 +158,7 @@ export class ProgressPage {
 
   readonly hasAnyDataInRange = computed(() => this.rangeTotalQuestions() > 0);
 
-  constructor() {
-    this.refresh();
-  }
-
-  /** Ionic calls this every time the page becomes active again. */
+  /** Ionic calls this every time the page becomes active (including the first time). */
   ionViewWillEnter(): void {
     this.refresh();
   }
@@ -173,7 +170,7 @@ export class ProgressPage {
   }
 
   async refresh(): Promise<void> {
-    const todayKey = toDayKey(new Date());
+    const todayKey = toDayKey(this._now());
     const [hasData, today, streak] = await Promise.all([
       this._progress.hasAnyData(),
       this._progress.getDailyStats(todayKey, todayKey),
@@ -214,7 +211,7 @@ export class ProgressPage {
       this._exerciseService.getExerciseList().map((e) => [e.id, e.name]),
     );
     const all = await this._progress.getAllExerciseStats();
-    const todayKey = toDayKey(new Date());
+    const todayKey = toDayKey(this._now());
     const rows: ExerciseRow[] = [];
     for (const stats of all) {
       const name = nameById.get(stats.exerciseId);

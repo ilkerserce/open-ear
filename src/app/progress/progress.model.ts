@@ -5,6 +5,15 @@
 
 export const PROGRESS_STORAGE_KEY = 'progressStats';
 
+/** Tanınmayan bir değer ezilmeden önce buraya (sonuna zaman damgası eklenerek) kopyalanır. */
+export const PROGRESS_BACKUP_KEY_PREFIX = 'progressStatsBackup-';
+
+/** Yazmalar bu süre içinde toplanıp diske tek seferde yazılır. */
+export const FLUSH_DELAY_MS = 1500;
+
+/** Yazma başarısız olursa bu süre sonra yeniden denenir. */
+export const FLUSH_RETRY_MS = 10_000;
+
 /** Etkileşimler arası boşluk bu süreyi aşarsa fazlası "boşta" sayılır ve eklenmez. */
 export const IDLE_GAP_CAP_MS = 60_000;
 
@@ -224,6 +233,55 @@ export function pruneOldDays(data: ProgressData, todayKey: string): void {
       delete data.days[key];
     }
   }
+}
+
+/** `delta` içindeki sayaçları `base` üzerine ekler (yerinde değiştirir). */
+export function mergeProgress(
+  base: ProgressData,
+  delta: ProgressData,
+): ProgressData {
+  for (const [dayKey, day] of Object.entries(delta.days)) {
+    for (const [id, add] of Object.entries(day)) {
+      const target = ((base.days[dayKey] ??= {})[id] ??= {
+        ...emptyCounters(),
+        lastPracticedAt: 0,
+      });
+      addCounters(target, add);
+      target.lastPracticedAt = Math.max(
+        target.lastPracticedAt,
+        add.lastPracticedAt,
+      );
+    }
+  }
+  return base;
+}
+
+export function isProgressEmpty(data: ProgressData): boolean {
+  return Object.keys(data.days).length === 0;
+}
+
+/** Diskteki ham değerin türü. */
+export type ParsedStored =
+  | { kind: 'empty'; data: ProgressData }
+  | { kind: 'ok'; data: ProgressData }
+  /** Değer var ama tanınmıyor (örn. gelecekteki bir sürümün biçimi). Üzerine YAZILMAMALI. */
+  | { kind: 'unrecognized' };
+
+export function parseStoredProgress(raw: unknown): ParsedStored {
+  if (raw === null || raw === undefined) {
+    return { kind: 'empty', data: emptyProgressData() };
+  }
+  const candidate = raw as ProgressData;
+  if (
+    typeof raw === 'object' &&
+    candidate.version === 1 &&
+    candidate.days &&
+    typeof candidate.days === 'object' &&
+    !Array.isArray(candidate.days)
+  ) {
+    return { kind: 'ok', data: sanitizeProgressData(raw) };
+  }
+  return { kind: 'unrecognized' };
 }
 
 /** Diskten okunan değeri doğrular; bozuksa boş veri döndürür. */

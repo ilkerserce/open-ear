@@ -7,6 +7,8 @@ import {
   dayKeysInRange,
   emptyProgressData,
   exerciseStatsInRange,
+  mergeProgress,
+  parseStoredProgress,
   pruneOldDays,
   sanitizeProgressData,
   toDayKey,
@@ -187,6 +189,47 @@ describe('progress model', () => {
         '2024-01-01': { a: day(1) },
       });
       expect(calculateStreak(data, '2024-01-01').current).toBe(3);
+    });
+  });
+
+  describe('merge / parse', () => {
+    it('adds counters and keeps the latest practice time', () => {
+      const base = dataWith({
+        '2024-05-01': { a: day(2, 1, { lastPracticedAt: 500, practiceMs: 10 }) },
+      });
+      mergeProgress(
+        base,
+        dataWith({
+          '2024-05-01': {
+            a: day(3, 3, { lastPracticedAt: 300, practiceMs: 5 }),
+            b: day(1),
+          },
+          '2024-05-02': { a: day(1, 0, { lastPracticedAt: 900 }) },
+        }),
+      );
+      expect(base.days['2024-05-01']['a']).toEqual({
+        questions: 5,
+        correctFirstTry: 4,
+        wrongAttempts: 1,
+        practiceMs: 15,
+        lastPracticedAt: 500,
+      });
+      expect(base.days['2024-05-01']['b'].questions).toBe(1);
+      expect(base.days['2024-05-02']['a'].lastPracticedAt).toBe(900);
+    });
+
+    it('tells apart missing, valid and unrecognized stored values', () => {
+      expect(parseStoredProgress(undefined).kind).toBe('empty');
+      expect(parseStoredProgress(null).kind).toBe('empty');
+      expect(parseStoredProgress({ version: 1, days: {} }).kind).toBe('ok');
+      expect(parseStoredProgress({ version: 2, days: {} }).kind).toBe(
+        'unrecognized',
+      );
+      expect(parseStoredProgress('garbage').kind).toBe('unrecognized');
+      expect(parseStoredProgress({ version: 1 }).kind).toBe('unrecognized');
+      expect(parseStoredProgress({ version: 1, days: [] }).kind).toBe(
+        'unrecognized',
+      );
     });
   });
 

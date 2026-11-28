@@ -224,15 +224,7 @@ export class ExerciseStateService<
     );
   })();
 
-  /**
-   * @param countInProgress false when the answer is given automatically
-   * ("answer automatically" setting), so it is not recorded in the progress stats.
-   */
-  answer(
-    answer: GAnswer,
-    answerIndex: number = this._currentSegmentToAnswer,
-    countInProgress: boolean = true,
-  ) {
+  answer(answer: GAnswer, answerIndex: number = this._currentSegmentToAnswer) {
     const currentSegment = this._currentQuestion.segments[answerIndex];
     this._currentAnswers.update((currentAnswers) =>
       _.cloneDeep(currentAnswers),
@@ -244,6 +236,9 @@ export class ExerciseStateService<
     const isRight = isAcceptable
       ? isAcceptable(answer)
       : rightAnswer === answer;
+
+    // With "answer automatically" the app answers for the user, so nothing is recorded
+    const countInProgress = !this._globalSettings().answerQuestionAutomatically;
 
     this._answerReporting.reportAttempt({
       segmentIndex: answerIndex,
@@ -401,8 +396,6 @@ export class ExerciseStateService<
         this.answer(
           this._currentQuestion.segments[this._currentSegmentToAnswer]
             .rightAnswer,
-          undefined,
-          false,
         );
       }
     }
@@ -466,6 +459,7 @@ export class ExerciseStateService<
     }
 
     if (!this.exerciseLogic().isQuestionValid?.(this._currentQuestion)) {
+      this._progress.restartTiming(); // time spent in the settings is not practice
       this.nextQuestion();
     }
   }
@@ -483,6 +477,7 @@ export class ExerciseStateService<
         this.exercise.settingsConfig.defaults,
       ),
     );
+    this._progress.restartTiming(); // don't count time spent before entering
     await this.nextQuestion();
   }
 
@@ -521,12 +516,14 @@ export class ExerciseStateService<
     this._totalCorrectAnswers.set(0);
     this._totalQuestions.set(0);
     this.exerciseLogic().reset?.();
+    this._progress.restartTiming();
     this.nextQuestion();
   }
 
   ngOnDestroy(): void {
     this.stop();
     this._dronePlayer.stopDrone();
+    this._progress.leaveExercise();
     this._destroyed = true; // used to prevent playing of pending actions
   }
 
