@@ -294,8 +294,10 @@ describe('VoiceRun', () => {
         plan,
         singer(() => 48),
       );
-      expect(run.summary!.notes.map((n) => n.correct)).toEqual([true, false]);
-      // and the trace shows it: red on the second note
+      // one octave for the round: either note can fit, never both
+      expect(run.summary!.correctCount).toBe(1);
+      expect(run.summary!.notes[0].correct).toBeTrue(); // (a tie keeps the plain octave)
+      // and the live trace shows it: red on the second note (the octave stays as on the first)
       const second = run.summary!.notes[1].target;
       const drawn = run.trace.points.filter(
         (p) =>
@@ -323,7 +325,7 @@ describe('VoiceRun', () => {
         plan,
         singer((m, i) => (i === 0 ? m : m - 12)),
       );
-      expect(run.summary!.notes.map((n) => n.correct)).toEqual([true, false]);
+      expect(run.summary!.correctCount).toBe(1);
     });
 
     it('the top note of the octave scale must really be an octave up', () => {
@@ -337,6 +339,62 @@ describe('VoiceRun', () => {
       const correct = run.summary!.notes.map((n) => n.correct);
       expect(correct[top]).toBeFalse();
       expect(correct.filter((c) => !c).length).toBe(1);
+    });
+
+    describe('misread octaves at the start of a note (pitch detectors do that)', () => {
+      /** A perfect hold of `midi`, whose first frames are read as `misread`. */
+      const hold =
+        (midi: number, misread: number, misreadFrames: number) =>
+        (t: number, run: VoiceRun) => {
+          if (run.phase === 'wait-onset' || run.phase === 'sing') {
+            holdStart ??= t + 200;
+          }
+          if (holdStart === null || t < holdStart || t >= holdStart + 5400) {
+            return null;
+          }
+          return t < holdStart + misreadFrames * 40 ? misread : midi + 0.02;
+        };
+      let holdStart: number | null = null;
+      beforeEach(() => (holdStart = null));
+
+      for (const [misread, frames] of [
+        [48, 3],
+        [72, 2],
+        [48, 2],
+      ] as const) {
+        it(`${frames} frames read as ${misread} before a perfect 5 s hold of 60: high score, green trace`, () => {
+          const plan = longNotePlan(60, { ...settings, holdSeconds: 5 });
+          const { run } = simulate(plan, hold(60, misread, frames));
+          expect(run.summary!.verdict).toBe('scored');
+          expect(run.summary!.scorePercent).toBeGreaterThanOrEqual(90);
+          expect(run.summary!.notes[0].correct).toBeTrue();
+          expect(run.octaveOffset).toBe(0);
+          const target = run.summary!.notes[0].target;
+          const after = run.trace.points.filter(
+            (p) =>
+              p.midi !== null &&
+              p.time >= target.start + 600 &&
+              p.time < target.end,
+          );
+          expect(after.length).toBeGreaterThan(50);
+          expect(after.every((p) => p.cls === 'good')).toBeTrue();
+        });
+      }
+
+      it('even a wrong early lock (8 misread frames) corrects itself on the same note', () => {
+        const plan = longNotePlan(60, { ...settings, holdSeconds: 5 });
+        const { run } = simulate(plan, hold(60, 48, 8));
+        expect(run.summary!.notes[0].correct).toBeTrue();
+        expect(run.octaveOffset).toBe(0);
+        const target = run.summary!.notes[0].target;
+        const late = run.trace.points.filter(
+          (p) =>
+            p.midi !== null &&
+            p.time >= target.start + 1200 &&
+            p.time < target.end,
+        );
+        expect(late.every((p) => p.cls === 'good')).toBeTrue();
+      });
     });
 
     it('strict octaves ("Oktav fark etmesin" off) never shift', () => {

@@ -386,6 +386,34 @@ describe('SesEgitimiPage', () => {
     expect(tracksEnded()).toBeTrue();
   }, 20000);
 
+  it('headphones unplugged during a guided run: the guide tone stops, the switch goes off, a short note', async () => {
+    await setUp({ range: true });
+    TestBed.inject(VoiceTrainingStore).updateSettings({
+      holdSeconds: 5,
+      listenFirst: false,
+    });
+    sound(null);
+    page.setHeadphones(true);
+    await settleUntil(() => !page.headphonesTesting(), 3000, 'leak test');
+    expect(page.headphones()).toBeTrue();
+    click('toggle');
+    await settleUntil(() => page.phase() === 'wait-onset', 3000, 'wait-onset');
+    sound(page['_lastPlan']!.rounds[0].targets[0].midi);
+    await settleUntil(() => guideTones.length === 2, 2000, 'guide tone');
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+    fixture.detectChanges();
+    sound(null);
+    expect(guideTones[1].dispose).toHaveBeenCalled();
+    expect(page.headphones()).toBeFalse();
+    expect(page.runState()).toBe('idle');
+    expect(tracksEnded()).toBeTrue();
+    expect(text('device-note')).toContain('Kılavuz ses kapatıldı');
+    const stats = await TestBed.inject(ProgressService).getExerciseStats(
+      VOICE_TRAINING_PROGRESS_ID,
+    );
+    expect(stats.questions).toBe(0);
+  }, 20000);
+
   it('a run without any voice is not judged and not recorded', async () => {
     await setUp({ range: true });
     TestBed.inject(VoiceTrainingStore).updateSettings({
@@ -433,7 +461,12 @@ describe('SesEgitimiPage', () => {
     await settleUntil(() => page.pitch.isListening(), 3000, 'listening');
     expect(graph()!.isAnimating).toBeTrue();
     const cancel = spyOn(window, 'cancelAnimationFrame').and.callThrough();
+    const unwatch = spyOn(
+      navigator.mediaDevices,
+      'removeEventListener',
+    ).and.callThrough();
     page.ionViewWillLeave();
+    expect(unwatch).toHaveBeenCalledWith('devicechange', jasmine.any(Function));
     fixture.detectChanges();
     expect(tracksEnded()).toBeTrue();
     expect(page.pitch.status()).toBe('idle');

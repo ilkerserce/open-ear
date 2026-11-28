@@ -13,6 +13,7 @@ import {
   noteNameWithLetter,
   octaveNoteText,
   octavesAway,
+  otherOctaveReadout,
   pitchToY,
   readoutFor,
   timeToX,
@@ -284,6 +285,18 @@ describe('pitch graph logic', () => {
       expect(freeReadoutFor(-42, 30).hint).toBe('notadan biraz pes');
       expect(freeReadoutFor(42, 30).hint).toBe('notadan biraz tiz');
       expect(freeReadoutFor(42, 30).hint).not.toContain('tam!');
+    });
+
+    it('the right note in another octave than the round compares in: says so', () => {
+      expect(otherOctaveReadout(1190)).toEqual({
+        text: 'Bir oktav yukarıdasın — bu turda ilk söylediğin oktavda kal',
+        hint: 'alçalt',
+        cls: 'off',
+      });
+      expect(otherOctaveReadout(-1210).text).toBe(
+        'Bir oktav aşağıdasın — bu turda ilk söylediğin oktavda kal',
+      );
+      expect(otherOctaveReadout(-2400).text).toContain('2 oktav aşağıdasın');
     });
 
     it('describes the average deviation in words', () => {

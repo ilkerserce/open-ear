@@ -159,6 +159,8 @@
         <span class="round">{{ round }}</span>
         }
       </div>
+      } @if (deviceNote(); as note) {
+      <p class="problem" data-test="device-note">{{ note }}</p>
       } @if (ambientNoise()) {
       <p class="problem" data-test="ambient-hint">{{ ambientHintText }}</p>
       }
@@ -424,8 +426,8 @@
             >
           </ion-item>
           <p class="setting-note">
-            Aynı notayı daha kalın ya da daha ince (bir oktav aşağıda ya da
-            yukarıda) söylersen de doğru sayılır.
+            Hangi oktavda söylediğin fark etmez; tur boyunca ilk söylediğin
+            oktavda kal.
           </p>
           <ion-item lines="none">
             <ion-toggle

@@ -3,6 +3,7 @@ import {
   GUIDE_LEAK_MIN_FRAMES,
   GUIDE_LEAK_TEST_MS,
   GuideLeakTest,
+  outputLatencyMs,
 } from './guide-tone';
 
 const clear = (midi: number | null): SingReading | null =>
@@ -35,6 +36,22 @@ describe('GuideLeakTest ("Kulaklık takılı" check)', () => {
     const { result, at } = run(new GuideLeakTest(57), () => null);
     expect(result).toBe('clean');
     expect(at!).toBeGreaterThanOrEqual(GUIDE_LEAK_TEST_MS);
+  });
+
+  it('listens longer by the output latency (0.25 s more when it is not reported)', () => {
+    const late = (latencyMs: number) => {
+      const test = new GuideLeakTest(57, latencyMs);
+      // the tone reaches the microphone only 700 ms after it was started
+      for (let t = 0; t < 2000; t += 40) {
+        const result = test.push(clear(t >= 700 ? 57 : null), t);
+        if (result) return result;
+      }
+      return null;
+    };
+    expect(late(0)).toBe('clean'); // would have missed it
+    expect(late(outputLatencyMs({ outputLatency: undefined }))).toBe('leak');
+    expect(outputLatencyMs({ outputLatency: undefined })).toBe(250);
+    expect(outputLatencyMs({ outputLatency: 0.04 })).toBeCloseTo(40);
   });
 
   it('other sounds (the user talking, a different pitch) are not the tone', () => {

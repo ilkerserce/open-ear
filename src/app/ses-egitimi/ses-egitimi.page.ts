@@ -35,12 +35,15 @@ import {
 import {
   GraphView,
   Readout,
+  classifyDeviation,
+  deviationCents,
   expandViewToInclude,
   freeReadoutFor,
   meanDeviationText,
   noteName,
   noteNameWithLetter,
   octaveNoteText,
+  otherOctaveReadout,
   readoutFor,
   viewAround,
 } from './pitch-graph.logic';
@@ -153,8 +156,12 @@ const DEFAULT_VIEW: GraphView = { low: 48, high: 67 };
  * is deliberately no "listen anyway" button: the sound would be scored as the user's voice.
  */
 export const AMBIENT_HINT_MS = SING_STUCK_WAITING_MS;
+export const DEVICE_CHANGED_TEXT =
+  'Ses aygıtı değişti (kulaklık çıkmış olabilir). Kılavuz ses kapatıldı; kulaklığı takınca yeniden açabilirsin.';
 export const AMBIENT_HINT_TEXT =
   'Ortamda sürekli bir ses var (TV, müzik…). Onu kapat ya da kulaklık tak; ses kesilince dinlemeye başlarım.';
+/** From this far (cents) the right note counts as sung in another octave. */
+const OTHER_OCTAVE_CENTS = 1100;
 /** The results show the whole last round, at most this long. */
 const RESULT_MAX_SECONDS = Math.floor(TRACE_KEEP_MS / 1000) - 2;
 
@@ -240,6 +247,8 @@ export class SesEgitimiPage implements OnDestroy {
   readonly liveCents = signal<number | null>(null);
   /** "Hedefin bir oktav üstünde…" when the voice is the target in another octave and counts. */
   readonly octaveNote = signal<string | null>(null);
+  /** The right note, but not in the octave this round compares in. */
+  readonly otherOctave = signal(false);
   /** The plan of the run in progress (its tolerance applies to the readout). */
   readonly activePlan = signal<RunPlan | null>(null);
   /** A constant sound keeps the microphone from listening (see AMBIENT_HINT_MS). */
@@ -249,6 +258,8 @@ export class SesEgitimiPage implements OnDestroy {
   readonly headphones = signal(false);
   readonly headphonesTesting = signal(false);
   readonly headphonesProblem = signal<string | null>(null);
+  /** Shown after an audio device change switched the guide tone off. */
+  readonly deviceNote = signal<string | null>(null);
   /** The last finished run had the guide tone on (practice only, not recorded). */
   readonly lastRunGuided = signal(false);
 
@@ -367,6 +378,9 @@ export class SesEgitimiPage implements OnDestroy {
     if (cents === null) {
       return null;
     }
+    if (this.otherOctave()) {
+      return otherOctaveReadout(cents);
+    }
     // without a target the voice is compared with the nearest note: no "tam!"
     return this.activePlan()
       ? readoutFor(cents, this.activeTolerance())
@@ -447,6 +461,7 @@ export class SesEgitimiPage implements OnDestroy {
   });
 
   constructor() {
+    this._watchDevices(true);
     this.pitch.clearError();
     this._store.load().then(() => {
       if (!this._modeChosen) {
@@ -530,6 +545,7 @@ export class SesEgitimiPage implements OnDestroy {
    */
   async setHeadphones(on: boolean): Promise<void> {
     this.headphonesProblem.set(null);
+    this.deviceNote.set(null);
     if (!on) {
       this._endLeakTest(null);
       this.headphones.set(false);
@@ -552,8 +568,12 @@ export class SesEgitimiPage implements OnDestroy {
     }
     const range = this.range();
     const midi = range ? Math.round((range.low + range.high) / 2) : 57;
-    this._leakTest = new GuideLeakTest(midi);
     this._guideTone ??= this._guideToneFactory();
+    // listen longer by the time the tone needs to reach the speakers
+    this._leakTest = new GuideLeakTest(
+      midi,
+      this._guideTone.outputLatencyMs ?? 0,
+    );
     this._guideTone.set(midi);
   }
 
@@ -655,6 +675,7 @@ export class SesEgitimiPage implements OnDestroy {
     this.pitch.clearError();
     // "Kulaklık takılı" is never carried over: the headphones may be gone
     this.headphones.set(false);
+    this._watchDevices(true);
     this.headphonesProblem.set(null);
     this._progress.restartTiming();
     // download the piano ahead of time (same site, no external request)
@@ -887,7 +908,19 @@ export class SesEgitimiPage implements OnDestroy {
           ? octaveNoteText(live!, focus!, cents, run.plan.toleranceCents)
           : null,
       );
+      // the right note in another octave than the round's: say so (not "12 notes too high")
+      this.otherOctave.set(
+        cents !== null &&
+          run.plan.octaveAgnostic &&
+          run.octaveOffset !== null &&
+          Math.abs(cents) >= OTHER_OCTAVE_CENTS &&
+          classifyDeviation(
+            deviationCents(live!, focus!, true),
+            run.plan.toleranceCents,
+          ) !== 'off',
+      );
     } else {
+      this.otherOctave.set(false);
       // "Serbest" and range finding: compared with the nearest note
       const nearest = live === null ? null : Math.round(live);
       this.focusMidi.set(nearest);
@@ -1008,6 +1041,7 @@ export class SesEgitimiPage implements OnDestroy {
     this.liveMidi.set(null);
     this.liveCents.set(null);
     this.octaveNote.set(null);
+    this.otherOctave.set(false);
     this.activePlan.set(null);
     this.needsSilence.set(false);
     this.ambientNoise.set(false);
@@ -1046,8 +1080,40 @@ export class SesEgitimiPage implements OnDestroy {
   }
 
   private _release(): void {
+    this._watchDevices(false);
     this._stopActivity();
     this._progress.flush();
+  }
+
+  /**
+   * Headphones unplugged (or any audio device change) while the guide tone sounds: it would now
+   * come out of the loudspeaker into the microphone. Stop the run and switch the guide tone off.
+   */
+  private readonly _onDeviceChange = (): void => {
+    if (!this.headphones()) {
+      return;
+    }
+    const guided = this._runUsesGuide && this.isBusy();
+    this._endLeakTest(null);
+    this.headphones.set(false);
+    if (guided) {
+      this._stopActivity();
+    }
+    this.deviceNote.set(DEVICE_CHANGED_TEXT);
+  };
+
+  private _watchDevices(on: boolean): void {
+    const devices =
+      typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (!devices?.addEventListener) {
+      return;
+    }
+    // the same listener is added only once
+    if (on) {
+      devices.addEventListener('devicechange', this._onDeviceChange);
+    } else {
+      devices.removeEventListener('devicechange', this._onDeviceChange);
+    }
   }
 
   // ---------- helpers for the template ----------

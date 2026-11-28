@@ -2,6 +2,7 @@ import { InjectionToken } from '@angular/core';
 import * as Tone from 'tone';
 import { midiToFrequency } from '../services/pitch/note-naming';
 import { SingReading, isClearFrame } from '../services/pitch/sing-judge';
+import { UNREPORTED_OUTPUT_LATENCY_SECONDS } from '../services/player.service';
 import { deviationCents } from './pitch-graph.logic';
 
 /**
@@ -19,6 +20,19 @@ export interface GuideTone {
   /** Sounds `midi` (glides there if already sounding); null = silence. */
   set(midi: number | null): void;
   dispose(): void;
+  /** Time from `set` until the tone reaches the speakers (output latency), ms. */
+  readonly outputLatencyMs?: number;
+}
+
+/** Output latency of an audio context (as PlayerService assumes it when it is not reported). */
+export function outputLatencyMs(
+  context: Pick<Partial<AudioContext>, 'outputLatency' | 'baseLatency'>,
+): number {
+  const seconds =
+    typeof context.outputLatency === 'number'
+      ? context.outputLatency || context.baseLatency || 0
+      : (context.baseLatency || 0) + UNREPORTED_OUTPUT_LATENCY_SECONDS;
+  return seconds * 1000;
 }
 
 export const GUIDE_TONE_VOLUME_DB = -24;
@@ -30,6 +44,9 @@ class ToneGuideTone implements GuideTone {
     volume: GUIDE_TONE_VOLUME_DB,
   }).toDestination();
   private _current: number | null = null;
+  readonly outputLatencyMs = outputLatencyMs(
+    Tone.getContext().rawContext as unknown as AudioContext,
+  );
 
   set(midi: number | null): void {
     if (midi === this._current) {
@@ -71,7 +88,11 @@ export class GuideLeakTest {
   private _hits = 0;
   private _result: GuideLeakResult | null = null;
 
-  constructor(readonly midi: number) {}
+  /** `latencyMs`: the tone's output latency; the test listens that much longer. */
+  constructor(
+    readonly midi: number,
+    readonly latencyMs = 0,
+  ) {}
 
   get result(): GuideLeakResult | null {
     return this._result;
@@ -92,7 +113,7 @@ export class GuideLeakTest {
     }
     if (this._hits >= GUIDE_LEAK_MIN_FRAMES) {
       this._result = 'leak';
-    } else if (time - this._startedAt >= GUIDE_LEAK_TEST_MS) {
+    } else if (time - this._startedAt >= GUIDE_LEAK_TEST_MS + this.latencyMs) {
       this._result = 'clean';
     }
     return this._result;

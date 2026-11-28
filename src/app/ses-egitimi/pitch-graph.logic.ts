@@ -155,6 +155,21 @@ export function octaveNoteText(
   return `Hedefin ${count} oktav ${octaves < 0 ? 'altında' : 'üstünde'} söylüyorsun; bu da doğru sayılır.`;
 }
 
+/**
+ * Readout when the voice is the right note but in another octave than the one the round compares
+ * in ("Oktav fark etmesin": the octave is fixed for the round).
+ */
+export function otherOctaveReadout(cents: number): Readout {
+  const up = cents > 0;
+  const octaves = Math.max(1, Math.round(Math.abs(cents) / 1200));
+  const count = octaves === 1 ? 'Bir' : `${octaves}`;
+  return {
+    text: `${count} oktav ${up ? 'yukarıdasın' : 'aşağıdasın'} — bu turda ilk söylediğin oktavda kal`,
+    hint: up ? 'alçalt' : 'yükselt',
+    cls: 'off',
+  };
+}
+
 /** "+12 sent (biraz tiz)" for the average deviation of a run. */
 export function meanDeviationText(meanCents: number): string {
   const rounded = Math.round(meanCents);

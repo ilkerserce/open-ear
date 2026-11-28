@@ -14,11 +14,17 @@
  * then the next round, and finally 'done' with a summary. Frames the guard keeps out (the app's own
  * piano and its tail) are never drawn and count as "no voice" if they fall into a target.
  *
- * Octaves ("Oktav fark etmesin"): the first time the user sings near a target (within a semitone of
- * its pitch class, OCTAVE_LOCK_FRAMES frames), the round fixes the octave they sing in. From then
- * on the voice is compared absolutely with the targets moved by that octave, both for the colours
- * and for the score, so the steps inside a round (an octave jump, a fourth up versus a fifth down,
- * the top note of a scale) are really checked. Until then only the pitch class is compared.
+ * Octaves ("Oktav fark etmesin"): one octave applies to the whole round, so the steps inside a
+ * round (an octave jump, a fourth up versus a fifth down, the top note of a scale) are really
+ * checked, while the user may sing the round in any octave.
+ * - The SCORE uses the single octave that fits the round's frames best (bestOctaveOffset), decided
+ *   at the end of the round: a few misread frames (pitch detectors often read the first frames of
+ *   a note an octave off) can never zero a correct round.
+ * - The LIVE feedback (colours, readout) compares only the pitch class until the octave is clear:
+ *   OCTAVE_LOCK_VOTES frames near a target, OCTAVE_LOCK_AGREEMENT of them in the same octave. While
+ *   the same note goes on, it moves to another octave when OCTAVE_RELOCK_SHARE of the latest
+ *   OCTAVE_RELOCK_WINDOW such frames agree on it (a misread start corrects itself); on later notes
+ *   it stays, so a wrong jump shows as wrong.
  */
 import { SingFrame } from '../services/pitch/sing-judge';
 import { classifyDeviation, deviationCents } from './pitch-graph.logic';
@@ -96,8 +102,13 @@ export const ROUND_END_TAIL_MS = 200;
 export const REFERENCE_DRAW_LEAD_MS = 100;
 /** A frame within this of a target's pitch class tells the octave the user sings in. */
 export const OCTAVE_LOCK_CENTS = 100;
-/** That many such frames fix the octave of the round (one stray frame does not). */
-export const OCTAVE_LOCK_FRAMES = 3;
+/** Live feedback fixes the octave after this many such frames … */
+export const OCTAVE_LOCK_VOTES = 8;
+/** … when at least this share of them agree. */
+export const OCTAVE_LOCK_AGREEMENT = 0.75;
+/** A fixed octave moves when this share of the latest OCTAVE_RELOCK_WINDOW frames agree on another. */
+export const OCTAVE_RELOCK_WINDOW = 10;
+export const OCTAVE_RELOCK_SHARE = 0.7;
 /** The frame interval is measured over the latest this many frames. */
 const FRAME_TIMES_KEPT = 50;
 
@@ -120,6 +131,8 @@ export class VoiceRun {
   private _roundFrames: VoiceFrame[] = [];
   private _octaveOffset: number | null = null;
   private _octaveVotes: number[] = [];
+  private _recentVotes: number[] = [];
+  private _lockTargetIndex = -1;
   private readonly _frameTimes: number[] = [];
   private readonly _scores: NoteScore[] = [];
   private _summary: RunSummary | null = null;
@@ -163,8 +176,8 @@ export class VoiceRun {
     return this.trace.guard.needsSilence;
   }
   /**
-   * The octave (semitones) the user sings in this round once known; 0 for strict runs; null while
-   * unknown (octave-agnostic run, nothing sung near a target yet).
+   * The octave (semitones) the live feedback compares in this round once clear; 0 for strict runs;
+   * null while unclear (octave-agnostic run). The score decides its octave on its own.
    */
   get octaveOffset(): number | null {
     return this.plan.octaveAgnostic ? this._octaveOffset : 0;
@@ -337,11 +350,18 @@ export class VoiceRun {
   }
 
   private _voteOctave(time: number, midi: number): void {
-    if (!this.plan.octaveAgnostic || this._octaveOffset !== null) {
+    if (!this.plan.octaveAgnostic) {
       return;
     }
-    const target = this._phase === 'wait-onset' ? this.round?.targets[0] : null;
-    const targetMidi = target?.midi ?? this.activeTargetAt(time)?.midi;
+    // which note of the round is being sung (0 while a long note waits for the voice)
+    const active = this.activeTargetAt(time);
+    const targetIndex =
+      this._phase === 'wait-onset'
+        ? 0
+        : active
+          ? this._targets.indexOf(active)
+          : -1;
+    const targetMidi = this.round?.targets[targetIndex]?.midi;
     if (targetMidi === undefined) {
       return;
     }
@@ -349,11 +369,42 @@ export class VoiceRun {
     if (Math.abs(pitchClassCents) > OCTAVE_LOCK_CENTS) {
       return;
     }
-    this._octaveVotes.push(
-      Math.round((midi - targetMidi - pitchClassCents / 100) / 12) * 12,
-    );
-    if (this._octaveVotes.length >= OCTAVE_LOCK_FRAMES) {
-      this._octaveOffset = mostCommon(this._octaveVotes);
+    const vote =
+      Math.round((midi - targetMidi - pitchClassCents / 100) / 12) * 12;
+    if (this._octaveOffset === null) {
+      this._octaveVotes.push(vote);
+      if (this._octaveVotes.length > OCTAVE_LOCK_VOTES) {
+        this._octaveVotes.shift();
+      }
+      const votes = this._octaveVotes;
+      if (votes.length >= OCTAVE_LOCK_VOTES) {
+        const { value, count } = mostCommon(votes);
+        if (count >= votes.length * OCTAVE_LOCK_AGREEMENT - 1e-9) {
+          this._octaveOffset = value;
+          this._lockTargetIndex = targetIndex;
+          this._recentVotes = [];
+        }
+      }
+      return;
+    }
+    // a lock may be corrected only on the note it was decided on: on a later note another
+    // octave is a wrong jump (shown as such), not a reason to move the comparison
+    if (targetIndex !== this._lockTargetIndex) {
+      return;
+    }
+    this._recentVotes.push(vote);
+    if (this._recentVotes.length > OCTAVE_RELOCK_WINDOW) {
+      this._recentVotes.shift();
+    }
+    if (this._recentVotes.length >= OCTAVE_RELOCK_WINDOW) {
+      const { value, count } = mostCommon(this._recentVotes);
+      if (
+        value !== this._octaveOffset &&
+        count >= OCTAVE_RELOCK_WINDOW * OCTAVE_RELOCK_SHARE - 1e-9
+      ) {
+        this._octaveOffset = value;
+        this._recentVotes = [];
+      }
     }
   }
 
@@ -392,6 +443,8 @@ export class VoiceRun {
     this._referenceBlocks = [];
     this._octaveOffset = null;
     this._octaveVotes = [];
+    this._recentVotes = [];
+    this._lockTargetIndex = -1;
     const round = this.plan.rounds[index];
     this._referenceRequested =
       this.plan.listenFirst && round.reference.length > 0;
@@ -414,14 +467,12 @@ export class VoiceRun {
       frameMs,
     };
     if (this.plan.octaveAgnostic) {
-      // the octave seen while singing; if never seen, the one that fits the round best
-      options.octaveOffset =
-        this._octaveOffset ??
-        bestOctaveOffset(
-          this._roundFrames,
-          this._targets,
-          this.plan.toleranceCents,
-        );
+      // one octave for the whole round: the one that fits its frames best (never the live lock)
+      options.octaveOffset = bestOctaveOffset(
+        this._roundFrames,
+        this._targets,
+        this.plan.toleranceCents,
+      );
     }
     return options;
   }
@@ -448,7 +499,10 @@ export class VoiceRun {
   }
 }
 
-function mostCommon(values: readonly number[]): number {
+function mostCommon(values: readonly number[]): {
+  value: number;
+  count: number;
+} {
   const counts = new Map<number, number>();
   let best = values[0];
   for (const v of values) {
@@ -458,5 +512,5 @@ function mostCommon(values: readonly number[]): number {
       best = v;
     }
   }
-  return best;
+  return { value: best, count: counts.get(best) ?? 0 };
 }
