@@ -42,10 +42,12 @@ export interface VoiceSettings {
   holdSeconds: HoldSeconds;
   /** Play the target(s) on the piano before the user sings. */
   listenFirst: boolean;
-  /** Count a note sung in another octave as right (targets are still placed in the user's range). */
+  /**
+   * Count a note sung in another octave as right (targets are still placed in the user's range).
+   * The octave is fixed per round, so the steps between the notes are still checked.
+   * ("Kulaklık takılı" is deliberately NOT a stored setting: it is off on every visit, see the page.)
+   */
   octaveAgnostic: boolean;
-  /** The user wears headphones: a soft guide tone may sound while singing. */
-  headphones: boolean;
   scalePattern: ScalePatternId;
   intervalGroups: IntervalGroupId[];
 }
@@ -56,7 +58,6 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   holdSeconds: 5,
   listenFirst: true,
   octaveAgnostic: true,
-  headphones: false,
   scalePattern: 'five',
   intervalGroups: ['steps'],
 };
@@ -91,8 +92,6 @@ export function sanitizeVoiceSettings(raw: unknown): VoiceSettings {
       typeof r['octaveAgnostic'] === 'boolean'
         ? r['octaveAgnostic']
         : d.octaveAgnostic,
-    headphones:
-      typeof r['headphones'] === 'boolean' ? r['headphones'] : d.headphones,
     scalePattern: oneOf(
       r['scalePattern'],
       ['three', 'five', 'octave'],

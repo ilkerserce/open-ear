@@ -104,6 +104,69 @@ export function readoutFor(cents: number, toleranceCents: number): Readout {
   };
 }
 
+/**
+ * Readout without a target ("Serbest", range finding): the voice compared with the NEAREST note.
+ * Never "tam!": that would sound like hitting a target.
+ */
+export function freeReadoutFor(cents: number, toleranceCents: number): Readout {
+  const cls = classifyDeviation(cents, toleranceCents);
+  const rounded = Math.round(cents);
+  if (cls === 'good') {
+    return {
+      text: `${formatSignedCents(rounded)} sent`,
+      hint: 'notanın tam ortasında',
+      cls,
+    };
+  }
+  return {
+    text: `${formatSignedCents(rounded)} sent`,
+    hint: rounded > 0 ? 'notadan biraz tiz' : 'notadan biraz pes',
+    cls,
+  };
+}
+
+/**
+ * How many octaves the voice is away from the target, ignoring how far it is from the target's
+ * pitch class (a Sol sung for a Do is not "an octave up": it is the octave of the nearest Do).
+ */
+export function octavesAway(sungMidi: number, targetMidi: number): number {
+  const pitchClassCents = deviationCents(sungMidi, targetMidi, true);
+  return Math.round((sungMidi - targetMidi - pitchClassCents / 100) / 12);
+}
+
+/**
+ * "Hedefin bir oktav üstünde söylüyorsun; bu da doğru sayılır." Only when the voice really is that
+ * note in another octave (not 'off' as the run compares it), else null.
+ */
+export function octaveNoteText(
+  sungMidi: number,
+  targetMidi: number,
+  cents: number,
+  toleranceCents: number,
+): string | null {
+  if (classifyDeviation(cents, toleranceCents) === 'off') {
+    return null;
+  }
+  const octaves = octavesAway(sungMidi, targetMidi);
+  if (octaves === 0) {
+    return null;
+  }
+  const count = Math.abs(octaves) === 1 ? 'bir' : `${Math.abs(octaves)}`;
+  return `Hedefin ${count} oktav ${octaves < 0 ? 'altında' : 'üstünde'} söylüyorsun; bu da doğru sayılır.`;
+}
+
+/** "+12 sent (biraz tiz)" for the average deviation of a run. */
+export function meanDeviationText(meanCents: number): string {
+  const rounded = Math.round(meanCents);
+  const words =
+    Math.abs(rounded) <= 5
+      ? 'neredeyse tam'
+      : rounded > 0
+        ? 'biraz tiz'
+        : 'biraz pes';
+  return `${formatSignedCents(rounded)} sent (${words})`;
+}
+
 // ---------- layout and mapping ----------
 
 /** The lanes shown: every semitone from `low` to `high` (inclusive) has one lane. */

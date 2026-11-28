@@ -176,4 +176,40 @@ describe('PitchGraphComponent', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(draw.calls.count()).toBe(calls);
   });
+
+  it('results: drawn as of the end of the run, so a later redraw (resize, rotation) shows the same', () => {
+    create();
+    const end = 50_000;
+    host.snapshot = {
+      ...host.snapshot,
+      trace: Array.from({ length: 70 }, (_, i) => ({
+        time: end - 3000 + i * 40,
+        midi: 52,
+        cls: 'good' as const,
+      })),
+      targets: [{ midi: 52, start: end - 3200, end: end - 200 }],
+      frozenAt: end,
+      layout: { cursorFraction: 1, pastSeconds: 4 },
+    };
+    const image = () =>
+      Array.from(canvas().getContext('2d')!.getImageData(0, 0, 300, 200).data);
+    graph.drawNow(end + 10);
+    const first = image();
+    graph.drawNow(end + 60_000); // a minute later
+    expect(image()).toEqual(first);
+    // the whole sung part is in view (no future part: the cursor is at the right edge)
+    const frozen: GraphLayout = {
+      ...layout,
+      cursorFraction: 1,
+      pastSeconds: 4,
+    };
+    const x = timeToX(end - 1500, end, frozen);
+    expect(x).toBeGreaterThan(layout.gutter);
+    expect(
+      near(
+        pixel(x, pitchToY(52, host.snapshot.view, 200)),
+        hex(GRAPH_COLORS.trace.good),
+      ),
+    ).toBeTrue();
+  });
 });

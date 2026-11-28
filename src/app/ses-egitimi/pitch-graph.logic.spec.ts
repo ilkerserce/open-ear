@@ -5,10 +5,14 @@ import {
   cursorX,
   deviationCents,
   expandViewToInclude,
+  freeReadoutFor,
   laneHeight,
   laneLabels,
+  meanDeviationText,
   noteName,
   noteNameWithLetter,
+  octaveNoteText,
+  octavesAway,
   pitchToY,
   readoutFor,
   timeToX,
@@ -240,6 +244,52 @@ describe('pitch graph logic', () => {
       expect(expandViewToInclude(view, [43.2])).toEqual({ low: 42, high: 62 });
       expect(expandViewToInclude(view, [70.6])).toEqual({ low: 50, high: 72 });
       expect(expandViewToInclude(view, [NaN])).toEqual(view);
+    });
+  });
+
+  describe('words for the voice', () => {
+    it('octave note only when the voice really is the target in another octave', () => {
+      // target Do (48), the user sings Sol (55): NOT "an octave up… doğru sayılır" (the trace is red)
+      expect(
+        octaveNoteText(55, 48, deviationCents(55, 48, true), 30),
+      ).toBeNull();
+      expect(
+        octaveNoteText(54, 48, deviationCents(54, 48, true), 50),
+      ).toBeNull();
+      // Mi (52) for Do: a few semitones off, the octave is the target's own
+      expect(octavesAway(52, 48)).toBe(0);
+      expect(
+        octaveNoteText(52, 48, deviationCents(52, 48, true), 50),
+      ).toBeNull();
+      // Do an octave up, 10 cents sharp: counted, and said so
+      expect(octavesAway(60.1, 48)).toBe(1);
+      expect(octaveNoteText(60.1, 48, 10, 30)).toBe(
+        'Hedefin bir oktav üstünde söylüyorsun; bu da doğru sayılır.',
+      );
+      expect(octaveNoteText(35.8, 60, -20, 50)).toBe(
+        'Hedefin 2 oktav altında söylüyorsun; bu da doğru sayılır.',
+      );
+      // the same pitch class but the run compares in another octave (cents 'off'): nothing
+      expect(octaveNoteText(60, 48, -1200, 30)).toBeNull();
+      // the target's own octave: nothing to say
+      expect(octaveNoteText(48.1, 48, 10, 30)).toBeNull();
+    });
+
+    it('without a target: the nearest note, never "tam!"', () => {
+      expect(freeReadoutFor(8, 50)).toEqual({
+        text: '+8 sent',
+        hint: 'notanın tam ortasında',
+        cls: 'good',
+      });
+      expect(freeReadoutFor(-42, 30).hint).toBe('notadan biraz pes');
+      expect(freeReadoutFor(42, 30).hint).toBe('notadan biraz tiz');
+      expect(freeReadoutFor(42, 30).hint).not.toContain('tam!');
+    });
+
+    it('describes the average deviation in words', () => {
+      expect(meanDeviationText(12.4)).toBe('+12 sent (biraz tiz)');
+      expect(meanDeviationText(-18)).toBe('−18 sent (biraz pes)');
+      expect(meanDeviationText(3)).toBe('+3 sent (neredeyse tam)');
     });
   });
 });

@@ -102,12 +102,19 @@ describe('SesEgitimiPage', () => {
     oscillator = context.createOscillator();
     gain = context.createGain();
     gain.gain.value = 0;
-    const destination = context.createMediaStreamDestination();
     oscillator.connect(gain);
-    gain.connect(destination);
     oscillator.start();
-    stream = destination.stream;
-    getUserMedia = jasmine.createSpy('getUserMedia').and.resolveTo(stream);
+    // every opening of the microphone gets a fresh stream (like the browser)
+    const openStream = () => {
+      const destination = context.createMediaStreamDestination();
+      gain.connect(destination);
+      stream = destination.stream;
+      return stream;
+    };
+    openStream();
+    getUserMedia = jasmine
+      .createSpy('getUserMedia')
+      .and.callFake(async () => openStream());
     storage = new InMemoryStorage();
     if (options.range) {
       await storage.set(VOICE_RANGE_STORAGE_KEY, {
@@ -220,9 +227,11 @@ describe('SesEgitimiPage', () => {
     expect(text('readout-text')).toContain('tam');
     const points = drawnPoints();
     expect(points.length).toBeGreaterThan(5);
+    expect(points.every((p) => p.cls === 'free')).toBeTrue();
+    // (the very first frame of a switched-on tone may still be settling)
     expect(
-      points.every((p) => Math.abs(p.midi! - 57) < 0.1 && p.cls === 'free'),
-    ).toBeTrue();
+      points.filter((p) => Math.abs(p.midi! - 57) < 0.1).length,
+    ).toBeGreaterThanOrEqual(points.length - 1);
 
     // the trace really is on the canvas
     graph()!.drawNow(performance.now());
@@ -293,6 +302,11 @@ describe('SesEgitimiPage', () => {
     );
     expect(text('phase')).toContain('Şimdi sen söyle! Sesi 3 saniye tut.');
     expect(drawnPoints()).toEqual([]);
+    // the band to aim at stands at the "now" line before the voice starts
+    const waiting = page.graphSource(performance.now()).targets;
+    expect(waiting.length).toBe(1);
+    expect(waiting[0].midi).toBe(target);
+    expect(waiting[0].end - waiting[0].start).toBe(3000);
 
     // the user sings it, 8 cents flat
     sound(target - 0.08);
@@ -317,27 +331,97 @@ describe('SesEgitimiPage', () => {
     page.stop();
   }, 20000);
 
-  it('with "Kulaklık takılı" a guide tone sounds the target while singing, and is disposed afterwards', async () => {
+  it('"Kulaklık takılı": a short leak test, then a guide tone while singing; such runs are practice only', async () => {
     await setUp({ range: true });
     TestBed.inject(VoiceTrainingStore).updateSettings({
       holdSeconds: 3,
       listenFirst: false,
-      headphones: true,
     });
+    expect(page.headphones()).toBeFalse(); // never stored: off on every visit
+    sound(null); // headphones: the microphone does not hear the test tone
+    page.setHeadphones(true);
+    await settleUntil(() => !page.headphonesTesting(), 3000, 'leak test');
+    expect(page.headphones()).toBeTrue();
+    expect(guideTones.length).toBe(1);
+    expect(guideTones[0].set).toHaveBeenCalledWith(54); // middle of the range
+    expect(guideTones[0].dispose).toHaveBeenCalled();
+    expect(tracksEnded()).toBeTrue();
+
     click('toggle');
     await settleUntil(() => page.phase() === 'wait-onset', 3000, 'wait-onset');
     const target = page['_lastPlan']!.rounds[0].targets[0].midi;
-    expect(guideToneFactory).not.toHaveBeenCalled(); // not before singing
+    expect(guideTones.length).toBe(1); // not before singing
     sound(target);
     await settleUntil(
-      () => guideTones.length === 1 && guideTones[0].set.calls.count() > 0,
+      () => guideTones.length === 2 && guideTones[1].set.calls.count() > 0,
       2000,
       'guide tone',
     );
-    expect(guideTones[0].set).toHaveBeenCalledWith(target);
+    expect(guideTones[1].set).toHaveBeenCalledWith(target);
     await settleUntil(() => page.runState() === 'results', 6000, 'results');
+    sound(null);
+    expect(guideTones[1].dispose).toHaveBeenCalled();
+    expect(text('practice-only')).toBe(
+      'Kılavuz ses açıktı; bu tur kayda geçmedi.',
+    );
+    const stats = await TestBed.inject(ProgressService).getExerciseStats(
+      VOICE_TRAINING_PROGRESS_ID,
+    );
+    expect(stats.questions).toBe(0);
+
+    // the next visit starts with it off again
+    page.ionViewWillEnter();
+    expect(page.headphones()).toBeFalse();
+  }, 25000);
+
+  it('"Kulaklık takılı" through a loudspeaker: the microphone hears the test tone, the switch goes off', async () => {
+    await setUp({ range: true });
+    sound(54); // the test tone, as the microphone hears it from the loudspeaker
+    page.setHeadphones(true);
+    await settleUntil(() => !page.headphonesTesting(), 3000, 'leak test');
+    sound(null);
+    expect(page.headphones()).toBeFalse();
+    expect(page.headphonesProblem()).toContain('Kılavuz sesi mikrofon duyuyor');
     expect(guideTones[0].dispose).toHaveBeenCalled();
+    expect(tracksEnded()).toBeTrue();
   }, 20000);
+
+  it('a run without any voice is not judged and not recorded', async () => {
+    await setUp({ range: true });
+    TestBed.inject(VoiceTrainingStore).updateSettings({
+      holdSeconds: 3,
+      listenFirst: false,
+    });
+    sound(null);
+    click('toggle');
+    await settleUntil(() => page.runState() === 'results', 12000, 'results');
+    expect(text('not-judged')).toContain(
+      'Ses duyulmadı: mikrofonu ve ses seviyesini kontrol et',
+    );
+    expect(query('score')).toBeNull();
+    const stats = await TestBed.inject(ProgressService).getExerciseStats(
+      VOICE_TRAINING_PROGRESS_ID,
+    );
+    expect(stats.questions).toBe(0);
+  }, 25000);
+
+  it('"Serbest" with a constant sound in the room: asks for quiet, then names the problem', async () => {
+    await setUp({ range: true });
+    click('mode-free');
+    sound(57); // e.g. a TV, from before the start
+    click('toggle');
+    await settleUntil(() => page.pitch.isListening(), 3000, 'listening');
+    await settleUntil(() => page.needsSilence(), 3000, 'needs silence');
+    expect(text('phase')).toContain('Önce bir an sus');
+    expect(query('ambient-hint')).toBeNull();
+    await settleUntil(() => page.ambientNoise(), 7000, 'ambient hint');
+    expect(text('ambient-hint')).toContain('Ortamda sürekli bir ses var');
+    expect(drawnPoints()).toEqual([]); // still nothing taken for the voice
+    sound(null);
+    await settle(500);
+    expect(query('ambient-hint')).toBeNull();
+    page.stop();
+  }, 25000);
 
   it('releases the microphone and stops drawing when the page is left in the middle of a run', async () => {
     await setUp({ range: true });

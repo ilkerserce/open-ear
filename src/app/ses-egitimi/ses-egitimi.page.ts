@@ -26,20 +26,27 @@ import {
 import { SingFrame } from '../services/pitch/sing-judge';
 import { NoteEvent, PlayerService } from '../services/player.service';
 import { PitchMeterComponent } from '../shared/components/shared-components/pitch-meter/pitch-meter.component';
-import { GUIDE_TONE_FACTORY, GuideTone } from './guide-tone';
+import {
+  GUIDE_LEAK_TEXT,
+  GUIDE_TONE_FACTORY,
+  GuideLeakTest,
+  GuideTone,
+} from './guide-tone';
 import {
   GraphView,
   Readout,
-  deviationCents,
   expandViewToInclude,
-  formatSignedCents,
+  freeReadoutFor,
+  meanDeviationText,
   noteName,
   noteNameWithLetter,
+  octaveNoteText,
   readoutFor,
   viewAround,
 } from './pitch-graph.logic';
 import { PitchGraphComponent } from './pitch-graph/pitch-graph.component';
 import { GraphSnapshot } from './pitch-graph/pitch-graph.render';
+import { PlaybackGuard } from './playback-guard';
 import {
   HoldIssue,
   RangeHoldFinder,
@@ -66,7 +73,7 @@ import {
   stabilityText,
   tendencyText,
 } from './voice-scoring';
-import { VoiceTrace } from './voice-trace';
+import { TRACE_KEEP_MS, VoiceTrace } from './voice-trace';
 import { VoiceTrainingStore } from './voice-training-store.service';
 import {
   HOLD_SECONDS_OPTIONS,
@@ -141,11 +148,36 @@ export type RangeStep = 'intro' | 'low' | 'high' | 'done';
 const READOUT_FRAMES = 5;
 /** View used before anything is known (C3 … G4). */
 const DEFAULT_VIEW: GraphView = { low: 48, high: 67 };
+/**
+ * After this long of a constant sound keeping the guard closed, the user is told about it. There
+ * is deliberately no "listen anyway" button: the sound would be scored as the user's voice.
+ */
+export const AMBIENT_HINT_MS = 5000;
+export const AMBIENT_HINT_TEXT =
+  'Ortamda sürekli bir ses var (TV, müzik…). Onu kapat ya da kulaklık tak; ses kesilince dinlemeye başlarım.';
+/** The results show the whole last round, at most this long. */
+const RESULT_MAX_SECONDS = Math.floor(TRACE_KEEP_MS / 1000) - 2;
 
 export interface NoteResultView {
   name: string;
   percent: number;
   cls: 'good' | 'close' | 'off';
+}
+
+export interface ResultView {
+  /** false: nothing judged (no voice heard, or the device analyses too rarely); see `problem`. */
+  judged: boolean;
+  problem: string | null;
+  /** Set when the run is not recorded because the guide tone was on. */
+  practiceOnly: string | null;
+  praise: string;
+  scorePercent: number;
+  countText: string;
+  notes: NoteResultView[];
+  meanText: string | null;
+  stability: string | null;
+  tendency: string | null;
+  longNote: boolean;
 }
 
 function median(values: number[]): number {
@@ -181,6 +213,7 @@ export class SesEgitimiPage implements OnDestroy {
   readonly scalePatternIds: ScalePatternId[] = ['three', 'five', 'octave'];
   readonly presets = RANGE_PRESETS;
   readonly presetIds = ['preset-low', 'preset-high'] as const;
+  readonly ambientHintText = AMBIENT_HINT_TEXT;
 
   readonly settings = this._store.settings;
   readonly range = this._store.range;
@@ -200,6 +233,24 @@ export class SesEgitimiPage implements OnDestroy {
   readonly focusMidi = signal<number | null>(null);
   /** The user's current pitch (median of the latest frames), null if nothing clear. */
   readonly liveMidi = signal<number | null>(null);
+  /**
+   * Deviation of the voice from the focus note (cents) as the running exercise compares it (its
+   * tolerance and octave rule, not the settings changed meanwhile); null if either is missing.
+   */
+  readonly liveCents = signal<number | null>(null);
+  /** "Hedefin bir oktav üstünde…" when the voice is the target in another octave and counts. */
+  readonly octaveNote = signal<string | null>(null);
+  /** The plan of the run in progress (its tolerance applies to the readout). */
+  readonly activePlan = signal<RunPlan | null>(null);
+  /** A constant sound keeps the microphone from listening (see AMBIENT_HINT_MS). */
+  readonly ambientNoise = signal(false);
+
+  /** "Kulaklık takılı": NOT stored, off on every visit; switching it on runs a leak test. */
+  readonly headphones = signal(false);
+  readonly headphonesTesting = signal(false);
+  readonly headphonesProblem = signal<string | null>(null);
+  /** The last finished run had the guide tone on (practice only, not recorded). */
+  readonly lastRunGuided = signal(false);
 
   // range finding
   readonly rangeStep = signal<RangeStep>('intro');
@@ -220,6 +271,8 @@ export class SesEgitimiPage implements OnDestroy {
   private _playedReference = false;
   private _lastLongNote: number | null = null;
   private _lastScaleTonic: number | null = null;
+  private _leakTest: GuideLeakTest | null = null;
+  private _runUsesGuide = false;
 
   readonly isBusy = computed(
     () => this.runState() === 'starting' || this.runState() === 'running',
@@ -261,7 +314,9 @@ export class SesEgitimiPage implements OnDestroy {
       return null;
     }
     if (this.mode() === 'free' || this.mode() === 'range') {
-      return null;
+      return this.needsSilence()
+        ? { text: 'Önce bir an sus…', cls: 'wait' }
+        : null;
     }
     switch (this.phase()) {
       case 'listen':
@@ -284,6 +339,19 @@ export class SesEgitimiPage implements OnDestroy {
     }
   });
 
+  /** For screen readers: the phase only (not the countdown or the round, which change often). */
+  readonly phaseAnnouncement = computed(() => {
+    const view = this.phaseView();
+    if (!view) {
+      return this.runState() === 'results' ? 'Sonuç hazır.' : '';
+    }
+    return view.cls === 'count' ? 'Hazır ol.' : view.text;
+  });
+
+  readonly activeTolerance = computed(
+    () => this.activePlan()?.toleranceCents ?? this.toleranceCents(),
+  );
+
   readonly focusName = computed(() => {
     const midi = this.focusMidi();
     return midi === null ? null : noteName(midi);
@@ -294,25 +362,15 @@ export class SesEgitimiPage implements OnDestroy {
     return midi === null ? null : noteName(midi);
   });
 
-  /** Deviation of the voice from the focus note (cents), null if either is missing. */
-  readonly liveCents = computed(() => {
-    const live = this.liveMidi();
-    const focus = this.focusMidi();
-    if (live === null || focus === null) {
-      return null;
-    }
-    return deviationCents(
-      live,
-      focus,
-      this.mode() === 'free' || this.mode() === 'range'
-        ? false
-        : this.settings().octaveAgnostic,
-    );
-  });
-
   readonly readout = computed((): Readout | null => {
     const cents = this.liveCents();
-    return cents === null ? null : readoutFor(cents, this.toleranceCents());
+    if (cents === null) {
+      return null;
+    }
+    // without a target the voice is compared with the nearest note: no "tam!"
+    return this.activePlan()
+      ? readoutFor(cents, this.activeTolerance())
+      : freeReadoutFor(cents, this.activeTolerance());
   });
 
   /** For the meter: within ±50 cents only (further away, the readout says how many notes). */
@@ -321,37 +379,33 @@ export class SesEgitimiPage implements OnDestroy {
     return cents === null || Math.abs(cents) > 100 ? null : cents;
   });
 
-  readonly meterZone = computed(() => Math.min(50, this.toleranceCents()));
+  readonly meterZone = computed(() => Math.min(50, this.activeTolerance()));
 
-  /** Octave note when the voice is an octave away but counted (octave-agnostic). */
-  readonly octaveNote = computed(() => {
-    const live = this.liveMidi();
-    const focus = this.focusMidi();
-    if (
-      live === null ||
-      focus === null ||
-      !this.settings().octaveAgnostic ||
-      this.mode() === 'free' ||
-      this.mode() === 'range'
-    ) {
-      return null;
-    }
-    const octaves = Math.round((live - focus) / 12);
-    if (octaves === 0) {
-      return null;
-    }
-    return octaves < 0
-      ? `Hedefin ${-octaves === 1 ? 'bir' : -octaves} oktav altında söylüyorsun; bu da doğru sayılır.`
-      : `Hedefin ${octaves === 1 ? 'bir' : octaves} oktav üstünde söylüyorsun; bu da doğru sayılır.`;
-  });
-
-  readonly resultView = computed(() => {
+  readonly resultView = computed((): ResultView | null => {
     const summary = this.summary();
     if (!summary) {
       return null;
     }
     const total = summary.notes.length;
     const longNote = this._lastPlan?.mode === 'long-note';
+    if (summary.verdict !== 'scored') {
+      return {
+        judged: false,
+        problem:
+          summary.verdict === 'silent'
+            ? 'Ses duyulmadı: mikrofonu ve ses seviyesini kontrol et. Bu tur kayda geçmedi.'
+            : 'Cihaz sesi yeterince sık analiz edemiyor; bu tur puanlanmadı ve kayda geçmedi.',
+        practiceOnly: null,
+        praise: '',
+        scorePercent: 0,
+        countText: '',
+        notes: [],
+        meanText: null,
+        stability: null,
+        tendency: null,
+        longNote,
+      };
+    }
     const praise =
       summary.scorePercent >= 85
         ? 'Harika!'
@@ -361,6 +415,11 @@ export class SesEgitimiPage implements OnDestroy {
             ? 'İyi gidiyor, biraz daha pratik.'
             : 'Zorlandıysan ayarlardan "Kolay"ı seç ve "Önce dinle"yi açık tut.';
     return {
+      judged: true,
+      problem: null,
+      practiceOnly: this.lastRunGuided()
+        ? 'Kılavuz ses açıktı; bu tur kayda geçmedi.'
+        : null,
       praise,
       scorePercent: summary.scorePercent,
       countText: longNote
@@ -369,14 +428,15 @@ export class SesEgitimiPage implements OnDestroy {
       notes: summary.notes.map(
         (n: NoteScore): NoteResultView => ({
           name: noteName(n.target.midi),
-          percent: Math.round(n.share * 100),
-          cls: n.share >= 0.7 ? 'good' : n.share >= 0.4 ? 'close' : 'off',
+          // rounded down: a note shown as "%70" really reached the 70% rule
+          percent: Math.floor(n.share * 100 + 1e-9),
+          cls: n.correct ? 'good' : n.share >= 0.4 ? 'close' : 'off',
         }),
       ),
       meanText:
         summary.meanCents === null
           ? null
-          : `${formatSignedCents(summary.meanCents)} sent`,
+          : meanDeviationText(summary.meanCents),
       stability:
         summary.spreadCents === null
           ? null
@@ -403,6 +463,8 @@ export class SesEgitimiPage implements OnDestroy {
         untracked(() => {
           if (status === 'error' && this.isBusy()) {
             this._abortActivity();
+          } else if (status === 'error') {
+            this._endLeakTest(null);
           }
         });
       },
@@ -414,27 +476,30 @@ export class SesEgitimiPage implements OnDestroy {
 
   /** The graph's data, read once per drawn frame (outside Angular). */
   readonly graphSource = (now: number): GraphSnapshot => {
-    // after a run its targets stay visible next to the result
-    const run = this._run ?? this._shownRun;
-    const focus = run?.focusTargetAt(now) ?? null;
-    const latest = this._trace.latest;
-    let ghostOffset = 0;
-    if (
-      run &&
-      focus &&
-      latest?.midi != null &&
-      this.settings().octaveAgnostic &&
-      Math.abs(latest.midi - focus.midi) >= 6
-    ) {
-      ghostOffset = Math.round((latest.midi - focus.midi) / 12) * 12;
-    }
+    // after a run its targets stay visible next to the result, drawn as of its end
+    const shown = this._run ? null : this._shownRun;
+    const run = this._run ?? shown;
+    const frozenAt = shown?.endedAt ?? null;
+    const span = shown?.lastSingSpan ?? null;
     return {
       view: this._view,
       trace: this._trace.points,
-      targets: run?.targets ?? [],
+      targets: this._run ? this._run.displayTargetsAt(now) : run?.targets ?? [],
       references: run?.referenceBlocks ?? [],
       toleranceCents: run?.plan.toleranceCents ?? this.toleranceCents(),
-      ghostOffset,
+      // the octave the user sings in (fixed per round): the targets are outlined there too
+      ghostOffset: run?.octaveOffset ?? 0,
+      frozenAt,
+      layout:
+        frozenAt !== null && span
+          ? {
+              cursorFraction: 1,
+              pastSeconds: Math.min(
+                RESULT_MAX_SECONDS,
+                Math.max(4, (frozenAt - span.start) / 1000 + 0.6),
+              ),
+            }
+          : undefined,
     };
   };
 
@@ -456,6 +521,40 @@ export class SesEgitimiPage implements OnDestroy {
 
   updateSettings(change: Partial<VoiceSettings>): void {
     this._store.updateSettings(change);
+  }
+
+  /**
+   * "Kulaklık takılı". Switching it on plays the guide tone briefly while the microphone listens
+   * (must be called from a tap: it opens the microphone); if the microphone hears the tone, the
+   * switch goes off again with an explanation.
+   */
+  async setHeadphones(on: boolean): Promise<void> {
+    this.headphonesProblem.set(null);
+    if (!on) {
+      this._endLeakTest(null);
+      this.headphones.set(false);
+      return;
+    }
+    if (this.isBusy()) {
+      return;
+    }
+    const micReady = this.pitch.start();
+    this.headphones.set(true);
+    this.headphonesTesting.set(true);
+    const generation = ++this._generation;
+    const ok = await micReady;
+    if (generation !== this._generation || !this.headphonesTesting()) {
+      return;
+    }
+    if (!ok) {
+      this._endLeakTest(null);
+      return;
+    }
+    const range = this.range();
+    const midi = range ? Math.round((range.low + range.high) / 2) : 57;
+    this._leakTest = new GuideLeakTest(midi);
+    this._guideTone ??= this._guideToneFactory();
+    this._guideTone.set(midi);
   }
 
   setHoldSeconds(value: unknown): void {
@@ -554,6 +653,9 @@ export class SesEgitimiPage implements OnDestroy {
   ionViewWillEnter(): void {
     // don't greet the user with an old error from a previous visit
     this.pitch.clearError();
+    // "Kulaklık takılı" is never carried over: the headphones may be gone
+    this.headphones.set(false);
+    this.headphonesProblem.set(null);
     this._progress.restartTiming();
     // download the piano ahead of time (same site, no external request)
     this._player.loadInstrument('piano').catch(() => undefined);
@@ -654,6 +756,8 @@ export class SesEgitimiPage implements OnDestroy {
       playReference: (round) => this._playReference(round),
     });
     this._trace = this._run.trace;
+    this.activePlan.set(runPlan);
+    this._runUsesGuide = this.headphones();
     this._progress.recordActivity(VOICE_TRAINING_PROGRESS_ID);
     this.runState.set('running');
     this._run.start();
@@ -711,13 +815,20 @@ export class SesEgitimiPage implements OnDestroy {
   }
 
   private _onFrame(reading: PitchReading | null): void {
-    if (this.runState() !== 'running') {
-      return;
-    }
     const frame: SingFrame = {
       time: reading?.timestamp ?? performance.now(),
       reading,
     };
+    if (this._leakTest) {
+      const result = this._leakTest.push(reading, frame.time);
+      if (result) {
+        this._endLeakTest(result);
+      }
+      return;
+    }
+    if (this.runState() !== 'running') {
+      return;
+    }
     const audibleUntil = this._player.getAudibleUntil();
     const run = this._run;
     if (run) {
@@ -729,6 +840,7 @@ export class SesEgitimiPage implements OnDestroy {
       return;
     }
     const voice = this._trace.push(frame, audibleUntil, () => 'free');
+    this._syncGuardSignals(this._trace.guard);
     this._updateLive(null);
     if (this._finder && voice) {
       this._finder.push(voice);
@@ -764,18 +876,35 @@ export class SesEgitimiPage implements OnDestroy {
       this._view = expandViewToInclude(this._view, [live]);
     }
     this.liveMidi.set(live);
-    if (this._run) {
+    const run = this._run;
+    if (run) {
       this.focusMidi.set(focus);
+      const cents =
+        live === null || focus === null ? null : run.centsFor(live, focus);
+      this.liveCents.set(cents);
+      this.octaveNote.set(
+        cents !== null && run.plan.octaveAgnostic
+          ? octaveNoteText(live!, focus!, cents, run.plan.toleranceCents)
+          : null,
+      );
     } else {
       // "Serbest" and range finding: compared with the nearest note
-      this.focusMidi.set(live === null ? null : Math.round(live));
+      const nearest = live === null ? null : Math.round(live);
+      this.focusMidi.set(nearest);
+      this.liveCents.set(live === null ? null : (live - nearest!) * 100);
+      this.octaveNote.set(null);
     }
+  }
+
+  private _syncGuardSignals(guard: PlaybackGuard): void {
+    this.needsSilence.set(guard.needsSilence);
+    this.ambientNoise.set(guard.noisyMs >= AMBIENT_HINT_MS);
   }
 
   private _syncRunSignals(now: number): void {
     const run = this._run!;
     this.phase.set(run.phase);
-    this.needsSilence.set(run.needsSilence);
+    this._syncGuardSignals(run.trace.guard);
     this.countIn.set(run.countInBeatsLeft(now));
     this.holdProgress.set(run.holdProgress(now));
     const rounds = run.plan.rounds.length;
@@ -789,7 +918,7 @@ export class SesEgitimiPage implements OnDestroy {
 
   private _updateGuideTone(run: VoiceRun, now: number): void {
     const wanted =
-      this.settings().headphones && run.phase === 'sing'
+      this._runUsesGuide && run.phase === 'sing'
         ? run.activeTargetAt(now)?.midi ?? null
         : null;
     if (wanted === null && !this._guideTone) {
@@ -806,15 +935,18 @@ export class SesEgitimiPage implements OnDestroy {
     this._generation++;
     this._disposeGuideTone();
     this.pitch.stop();
-    for (const note of summary.notes) {
-      this._progress.recordQuestionAnswered(
-        VOICE_TRAINING_PROGRESS_ID,
-        note.correct,
-      );
+    // recorded only when judged, and never with the guide tone (the guard cannot tell it apart)
+    if (summary.verdict === 'scored' && !this._runUsesGuide) {
+      for (const note of summary.notes) {
+        this._progress.recordQuestionAnswered(
+          VOICE_TRAINING_PROGRESS_ID,
+          note.correct,
+        );
+      }
     }
+    this.lastRunGuided.set(this._runUsesGuide);
     this.summary.set(summary);
-    this.phase.set(null);
-    this.liveMidi.set(null);
+    this._clearLive();
     this.runState.set('results');
   }
 
@@ -830,13 +962,13 @@ export class SesEgitimiPage implements OnDestroy {
     this._generation++;
     this._run?.abort();
     this._run = null;
+    this._endLeakTest(null);
     this._disposeGuideTone();
     if (this._playedReference) {
       this._player.stopAndClearQueue();
       this._playedReference = false;
     }
-    this.phase.set(null);
-    this.liveMidi.set(null);
+    this._clearLive();
     this.runState.set('idle');
     if (this.mode() === 'range' && this.rangeStep() !== 'done') {
       this.rangeStep.set('intro');
@@ -848,6 +980,7 @@ export class SesEgitimiPage implements OnDestroy {
     this._generation++;
     this._run?.abort();
     this._run = null;
+    this._endLeakTest(null, releaseMic);
     this._disposeGuideTone();
     if (this._playedReference) {
       this._player.stopAndClearQueue();
@@ -856,8 +989,7 @@ export class SesEgitimiPage implements OnDestroy {
     if (releaseMic) {
       this.pitch.stop();
     }
-    this.phase.set(null);
-    this.liveMidi.set(null);
+    this._clearLive();
     this.focusMidi.set(null);
     if (this.runState() !== 'results') {
       this.runState.set('idle');
@@ -868,6 +1000,41 @@ export class SesEgitimiPage implements OnDestroy {
       (this.rangeStep() === 'low' || this.rangeStep() === 'high')
     ) {
       this.rangeStep.set('intro');
+    }
+  }
+
+  private _clearLive(): void {
+    this.phase.set(null);
+    this.liveMidi.set(null);
+    this.liveCents.set(null);
+    this.octaveNote.set(null);
+    this.activePlan.set(null);
+    this.needsSilence.set(false);
+    this.ambientNoise.set(false);
+  }
+
+  /**
+   * Ends the guide-tone leak test: 'leak' switches "Kulaklık takılı" off with an explanation,
+   * 'clean' keeps it on, null (interrupted) switches it off. Releases the microphone it opened.
+   */
+  private _endLeakTest(
+    result: 'leak' | 'clean' | null,
+    releaseMic = true,
+  ): void {
+    if (!this.headphonesTesting()) {
+      return;
+    }
+    this.headphonesTesting.set(false);
+    this._leakTest = null;
+    this._disposeGuideTone();
+    if (releaseMic && !this.isBusy()) {
+      this.pitch.stop();
+    }
+    if (result !== 'clean') {
+      this.headphones.set(false);
+    }
+    if (result === 'leak') {
+      this.headphonesProblem.set(GUIDE_LEAK_TEXT);
     }
   }
 

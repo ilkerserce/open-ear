@@ -32,6 +32,10 @@ export interface GraphSnapshot {
   toleranceCents: number;
   /** Also outline the targets this many semitones away (the octave the user sings in); 0 = none. */
   ghostOffset: number;
+  /** Draw as of this time instead of "now" (results: a resize must not scroll them away). */
+  frozenAt?: number | null;
+  /** Layout changes (results: no future, the whole round in view). */
+  layout?: Partial<Pick<GraphLayout, 'cursorFraction' | 'pastSeconds'>>;
 }
 
 export const GRAPH_COLORS = {

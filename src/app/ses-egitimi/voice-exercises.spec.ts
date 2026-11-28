@@ -169,7 +169,7 @@ describe('voice exercises', () => {
       tolerance: 'hard',
       intervalGroups: ['octave'],
     });
-    expect(DEFAULT_VOICE_SETTINGS.headphones).toBeFalse();
+    expect('headphones' in DEFAULT_VOICE_SETTINGS).toBeFalse(); // never stored
     expect(DEFAULT_VOICE_SETTINGS.listenFirst).toBeTrue();
     expect(
       sanitizeVoiceRange({ low: 45, high: 62, source: 'measured', savedAt: 1 }),

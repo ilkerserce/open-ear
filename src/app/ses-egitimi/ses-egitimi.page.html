@@ -144,13 +144,11 @@
     } @if (!needsRange() && (mode() !== 'range' || rangeStep() === 'low' ||
     rangeStep() === 'high')) {
     <section class="live">
+      <p class="visually-hidden" aria-live="polite" data-test="phase-announce">
+        {{ phaseAnnouncement() }}
+      </p>
       @if (phaseView(); as view) {
-      <div
-        class="phase"
-        [class]="'phase ' + view.cls"
-        data-test="phase"
-        aria-live="polite"
-      >
+      <div class="phase" [class]="'phase ' + view.cls" data-test="phase">
         @if (view.cls === 'listen') {
         <ion-icon name="ear-outline" aria-hidden="true"></ion-icon>
         } @else if (view.cls === 'go') {
@@ -161,8 +159,9 @@
         <span class="round">{{ round }}</span>
         }
       </div>
+      } @if (ambientNoise()) {
+      <p class="problem" data-test="ambient-hint">{{ ambientHintText }}</p>
       }
-
       <div class="graph-wrap" [class.dim]="!pitch.isListening()">
         <app-pitch-graph
           data-test="pitch-graph"
@@ -252,6 +251,7 @@
       </div>
       } @else { @if (resultView(); as result) {
       <ion-card class="results" data-test="results">
+        @if (result.judged) {
         <ion-card-header>
           <ion-card-title>
             <span class="score" data-test="score"
@@ -260,7 +260,11 @@
             {{ result.praise }}
           </ion-card-title>
         </ion-card-header>
+        }
         <ion-card-content>
+          @if (!result.judged) {
+          <p class="problem" data-test="not-judged">{{ result.problem }}</p>
+          } @else {
           <p data-test="result-count">{{ result.countText }}</p>
           @if (!result.longNote) {
           <div class="notes" data-test="result-notes">
@@ -280,7 +284,11 @@
           </ul>
           @if (result.tendency) {
           <p class="tendency" data-test="tendency">{{ result.tendency }}</p>
-          }
+          } @if (result.practiceOnly) {
+          <p class="practice-only" data-test="practice-only">
+            {{ result.practiceOnly }}
+          </p>
+          } }
           <div class="actions">
             <ion-button data-test="again" (click)="again()">
               <ion-icon slot="start" name="refresh"></ion-icon>
@@ -422,16 +430,26 @@
           <ion-item lines="none">
             <ion-toggle
               data-test="headphones-toggle"
-              [checked]="settings().headphones"
-              (ionChange)="updateSettings({ headphones: $event.detail.checked })"
+              [checked]="headphones()"
+              [disabled]="isBusy()"
+              (ionChange)="setHeadphones($event.detail.checked)"
               >Kulaklık takılı</ion-toggle
             >
           </ion-item>
           <p class="setting-note">
             Açıksa sen söylerken hedef nota hafifçe çalar. Yalnızca kulaklık
             takılıyken aç: hoparlörden çıkan sesi mikrofon duyar ve senin sesin
-            sanar.
+            sanar. Açınca kısa bir deneme sesi çalar; mikrofon onu duyarsa ayar
+            kendiliğinden kapanır. Kılavuz sesle yapılan turlar yalnızca
+            alıştırmadır, kayda geçmez. Bu ayar her girişte kapalı başlar.
           </p>
+          @if (headphonesTesting()) {
+          <p class="setting-note" data-test="headphones-testing">
+            Deneme sesi çalıyor, mikrofon dinleniyor…
+          </p>
+          } @if (headphonesProblem(); as problem) {
+          <p class="problem" data-test="headphones-problem">{{ problem }}</p>
+          }
         </div>
       </ion-accordion>
       <ion-accordion value="help">
@@ -460,8 +478,11 @@
           </p>
           <p>
             <strong>Gri kutular:</strong> Uygulamanın çaldığı notalar
-            ("Dinle…"). Uygulamanın kendi sesi hiçbir zaman senin sesin gibi
-            çizilmez ya da puanlanmaz. "Şimdi sen söyle!" yazısını bekle.
+            ("Dinle…"). Piyano çalarken ve sesi tamamen sönene kadar mikrofon
+            dinlenmez; böylece piyano senin sesin gibi çizilmez ya da
+            puanlanmaz. "Şimdi sen söyle!" yazısını bekle. Sen söylerken çalan
+            kılavuz ses ("Kulaklık takılı") bu korumanın dışındadır; o yüzden
+            kılavuz sesli turlar kayda geçmez.
           </p>
           <p>
             <strong>Kulaklık önerilir:</strong> Böylece piyano sesi mikrofona

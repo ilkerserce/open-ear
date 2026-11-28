@@ -134,4 +134,29 @@ describe('range finder', () => {
     expect(rangeCheckText('reversed')).toContain('tekrar');
     expect(rangeCheckText('too-narrow')).toContain('hazır');
   });
+
+  describe('frame interval (measured, not assumed)', () => {
+    const every = (finder: RangeHoldFinder, stepMs: number) => {
+      for (let t = 0; t < 3500; t += stepMs) {
+        finder.push({ time: t, midi: t >= 500 && t < 2800 ? 45 : null });
+      }
+      return finder;
+    };
+    for (const stepMs of [40, 60, 80]) {
+      it(`accepts a steady 2 s hold analysed every ${stepMs} ms`, () => {
+        const finder = every(new RangeHoldFinder('low'), stepMs);
+        expect(finder.frameMs).toBe(stepMs);
+        expect(finder.candidate).toBe(45);
+        expect(finder.issue).toBeNull();
+      });
+    }
+    it('every 120 ms: accepts nothing and says why', () => {
+      const finder = every(new RangeHoldFinder('low'), 120);
+      expect(finder.candidate).toBeNull();
+      expect(finder.issue).toBe('slow-analysis');
+      expect(holdIssueText('slow-analysis')).toContain(
+        'Cihaz sesi yeterince sık analiz edemiyor',
+      );
+    });
+  });
 });

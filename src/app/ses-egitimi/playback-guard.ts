@@ -51,6 +51,19 @@ export class PlaybackGuard {
     );
   }
 
+  /**
+   * How long pitched sound has kept the guard waiting for silence (ms; 0 unless waiting). A long
+   * value means a constant sound in the room (TV, music, a hum): there is no way around it, the
+   * user is told to switch it off or to wear headphones.
+   */
+  get noisyMs(): number {
+    return this._state === 'waiting-quiet' &&
+      this._noisySince !== null &&
+      this._lastClearAt !== null
+      ? this._lastClearAt - this._noisySince
+      : 0;
+  }
+
   /** Back to "blocked" (e.g. a new round starts). */
   reset(): void {
     this._state = 'blocked';

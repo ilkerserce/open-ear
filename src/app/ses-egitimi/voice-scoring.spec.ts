@@ -2,9 +2,14 @@ import { scalePlan } from './voice-exercises';
 import {
   CORRECT_SHARE,
   TimedTarget,
+  VOICE_MAX_FRAME_MS,
   VoiceFrame,
+  bestOctaveOffset,
+  effectiveFrameMs,
+  medianFrameInterval,
   scoreNote,
   scoreTargets,
+  scoredCents,
   stabilityText,
   summarizeRun,
   tendencyOf,
@@ -178,7 +183,7 @@ describe('voice scoring', () => {
         true,
         true,
       ]);
-      const summary = summarizeRun(scores, frames, medium);
+      const summary = summarizeRun(scores);
       expect(summary.correctCount).toBe(8);
       expect(summary.scorePercent).toBeGreaterThan(80);
       expect(summary.scorePercent).toBeLessThan(92);
@@ -197,7 +202,7 @@ describe('voice scoring', () => {
         return targets[i].midi + offset(i, t) / 100;
       });
     const summary = (frames: VoiceFrame[]) =>
-      summarizeRun(scoreTargets(frames, targets, easy), frames, easy);
+      summarizeRun(scoreTargets(frames, targets, easy));
 
     it('every note ~20 cents flat: "Genelde biraz pes söylüyorsun"', () => {
       const result = summary(sing((_, t) => -20 + 8 * Math.sin(t / 50)));
@@ -257,5 +262,159 @@ describe('voice scoring', () => {
     expect(stabilityText(21)).toBe('Sabit');
     expect(stabilityText(35)).toBe('Biraz dalgalı');
     expect(stabilityText(60)).toBe('Dalgalı');
+  });
+
+  describe('time coverage (the frame interval is measured, not assumed)', () => {
+    const hold: TimedTarget = { midi: E3, start: 1000, end: 6000 };
+    const every = (stepMs: number, pitch: (t: number) => number | null) => {
+      const frames: VoiceFrame[] = [];
+      for (let t = 0; t < 6500; t += stepMs) {
+        frames.push({ time: t, midi: pitch(t) });
+      }
+      return frames;
+    };
+
+    for (const stepMs of [40, 60, 80]) {
+      it(`a perfect 5 s hold analysed every ${stepMs} ms scores ~100%`, () => {
+        const frames = every(stepMs, () => E3 + 0.03);
+        const frameMs = effectiveFrameMs(
+          medianFrameInterval(frames.map((f) => f.time)),
+        );
+        expect(frameMs).toBe(stepMs);
+        const score = scoreNote(frames, hold, { ...medium, frameMs });
+        expect(score.share).toBeGreaterThan(0.97);
+        expect(score.correct).toBeTrue();
+        const summary = summarizeRun([score], frameMs);
+        expect(summary.verdict).toBe('scored');
+        expect(summary.scorePercent).toBeGreaterThanOrEqual(97);
+      });
+
+      it(`half the hold sung (every ${stepMs} ms) scores ~half`, () => {
+        const frames = every(stepMs, (t) => (t < 3575 ? E3 : null));
+        const score = scoreNote(frames, hold, {
+          ...medium,
+          frameMs: stepMs,
+        });
+        expect(score.share).toBeGreaterThan(0.45);
+        expect(score.share).toBeLessThan(0.58);
+      });
+    }
+
+    it('every 120 ms the device analyses too rarely: nothing is judged', () => {
+      const frames = every(120, () => E3);
+      const frameMs = effectiveFrameMs(
+        medianFrameInterval(frames.map((f) => f.time)),
+      );
+      expect(frameMs).toBe(120);
+      expect(frameMs).toBeGreaterThan(VOICE_MAX_FRAME_MS);
+      const summary = summarizeRun(
+        [scoreNote(frames, hold, { ...medium, frameMs })],
+        frameMs,
+      );
+      expect(summary.verdict).toBe('slow-analysis');
+    });
+
+    it('frames in bursts cannot cover more than the note', () => {
+      const frames = every(5, () => E3);
+      const frameMs = effectiveFrameMs(
+        medianFrameInterval(frames.map((f) => f.time)),
+      );
+      expect(frameMs).toBe(10);
+      expect(scoreNote(frames, hold, { ...medium, frameMs }).share).toBe(1);
+    });
+  });
+
+  describe('verdict and rounding', () => {
+    it('no voice at all (or a moment): "silent", not a wrong answer', () => {
+      const silent = scoreNote(
+        stream(0, 5000, () => null),
+        note,
+        medium,
+      );
+      expect(summarizeRun([silent]).verdict).toBe('silent');
+      const blip = scoreNote(
+        stream(0, 5000, (t) => (t >= 2000 && t < 2200 ? E3 : null)),
+        note,
+        medium,
+      );
+      expect(summarizeRun([blip]).verdict).toBe('silent');
+      // a wrong note sung throughout IS judged (and wrong)
+      const wrong = scoreNote(
+        stream(0, 5000, () => E3 + 5),
+        note,
+        medium,
+      );
+      const summary = summarizeRun([wrong]);
+      expect(summary.verdict).toBe('scored');
+      expect(summary.correctCount).toBe(0);
+    });
+
+    it('rounds the score down, so "%70" is never shown for a note under 70%', () => {
+      // 50 in-tune frames of 39.67 ms in 2850 ms: 69.6% (Math.round would show "%70")
+      const score = scoreNote(
+        stream(0, 5000, (t) => (t <= 3125 ? E3 : null)),
+        note,
+        { ...medium, frameMs: 39.67 },
+      );
+      expect(score.share).toBeCloseTo(0.696, 3);
+      expect(score.correct).toBeFalse();
+      expect(summarizeRun([score]).scorePercent).toBeLessThan(70);
+    });
+  });
+
+  describe('octaves: one offset per round, then compared absolutely', () => {
+    const C3 = 48;
+    const jump: TimedTarget[] = [
+      { midi: C3, start: 1000, end: 2000 },
+      { midi: C3 + 12, start: 2000, end: 3000 },
+    ];
+
+    it('the same note twice is not an octave jump', () => {
+      const frames = stream(900, 3100, () => C3);
+      const offset = bestOctaveOffset(frames, jump, 30);
+      const scores = scoreTargets(frames, jump, {
+        ...medium,
+        octaveOffset: offset,
+      });
+      expect(scores.filter((s) => s.correct).length).toBe(1);
+      // the old pitch-class comparison would have accepted both
+      expect(
+        scoreTargets(frames, jump, medium).filter((s) => s.correct).length,
+      ).toBe(2);
+    });
+
+    it('the jump sung an octave lower (both notes) still counts', () => {
+      const frames = stream(900, 3100, (t) => (t < 2000 ? C3 - 12 : C3));
+      const offset = bestOctaveOffset(frames, jump, 30);
+      expect(offset).toBe(-12);
+      const scores = scoreTargets(frames, jump, {
+        ...medium,
+        octaveOffset: offset,
+      });
+      expect(scores.every((s) => s.correct)).toBeTrue();
+    });
+
+    it('a fifth down is not a fourth up', () => {
+      const fourthUp: TimedTarget[] = [
+        { midi: 50, start: 1000, end: 2000 },
+        { midi: 55, start: 2000, end: 3000 },
+      ];
+      const frames = stream(900, 3100, (t) => (t < 2000 ? 50 : 43));
+      const scores = scoreTargets(frames, fourthUp, {
+        ...medium,
+        octaveOffset: bestOctaveOffset(frames, fourthUp, 30),
+      });
+      expect(scores.filter((s) => s.correct).length).toBe(1);
+    });
+
+    it('scoredCents compares with the offset target when one is given', () => {
+      expect(scoredCents(60.1, 48, { octaveAgnostic: true })).toBeCloseTo(10);
+      expect(
+        scoredCents(60.1, 48, { octaveAgnostic: true, octaveOffset: 12 }),
+      ).toBeCloseTo(10);
+      expect(
+        scoredCents(60.1, 48, { octaveAgnostic: true, octaveOffset: 0 }),
+      ).toBeCloseTo(1210);
+    });
   });
 });

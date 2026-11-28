@@ -5,8 +5,16 @@
  * seconds. A hold counts when, for RANGE_HOLD_MS, at least 80% of the frames have a clear pitch and
  * those pitches stay within one semitone (vibrato is fine, a slide is not). Octaves matter here.
  * A voice that ends before that is reported as too short or unsteady, so the user can try again.
+ * Durations are measured in time (frames x the measured frame interval), so a device that analyses
+ * every 60-80 ms works too; above VOICE_MAX_FRAME_MS nothing is accepted and the user is told why.
  */
-import { FRAME_MS, VoiceFrame } from './voice-scoring';
+import {
+  FRAME_MS,
+  VOICE_MAX_FRAME_MS,
+  VoiceFrame,
+  effectiveFrameMs,
+  medianFrameInterval,
+} from './voice-scoring';
 import {
   MIN_RANGE_SPAN,
   RANGE_LIMITS,
@@ -22,24 +30,30 @@ export const RANGE_MIN_CLEAR_SHARE = 0.8;
 /** 10th to 90th percentile of the held pitch must lie within this (semitones). */
 export const RANGE_MAX_SPREAD = 1;
 
-export type HoldIssue = 'too-short' | 'unsteady';
+export type HoldIssue = 'too-short' | 'unsteady' | 'slow-analysis';
 export type HoldKind = 'low' | 'high';
 
 function percentile(sorted: readonly number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
 }
 
-/** The held note of a window of frames, or null if it was not clear and steady enough. */
+/**
+ * The held note of a window of frames (each standing for `frameMs`), or null if it was not clear
+ * and steady enough.
+ */
 export function steadyNoteOf(
   frames: readonly VoiceFrame[],
   windowMs = RANGE_HOLD_MS,
+  frameMs = FRAME_MS,
 ): number | null {
-  const expected = Math.floor(windowMs / FRAME_MS);
   const clear = frames
     .filter((f) => f.midi !== null)
     .map((f) => f.midi!)
     .sort((a, b) => a - b);
-  if (clear.length < Math.max(3, expected * RANGE_MIN_CLEAR_SHARE)) {
+  if (
+    clear.length < 3 ||
+    clear.length * frameMs < windowMs * RANGE_MIN_CLEAR_SHARE - 1e-6
+  ) {
     return null;
   }
   if (clear.length < frames.length * RANGE_MIN_CLEAR_SHARE) {
@@ -59,8 +73,14 @@ export class RangeHoldFinder {
   private _utteranceStart: number | null = null;
   private _lastClearAt: number | null = null;
   private _utteranceHadHold = false;
+  private readonly _frameTimes: number[] = [];
 
   constructor(readonly kind: HoldKind) {}
+
+  /** The time one frame stands for (measured). */
+  get frameMs(): number {
+    return effectiveFrameMs(medianFrameInterval(this._frameTimes));
+  }
 
   /** The lowest ('low') or highest ('high') steadily held note so far. */
   get candidate(): number | null {
@@ -87,6 +107,20 @@ export class RangeHoldFinder {
   /** Feeds one guarded frame (the user's voice; null pitch = no clear pitch). */
   push(frame: VoiceFrame): void {
     const t = frame.time;
+    this._frameTimes.push(t);
+    if (this._frameTimes.length > 50) {
+      this._frameTimes.shift();
+    }
+    const frameMs = this.frameMs;
+    if (frameMs > VOICE_MAX_FRAME_MS) {
+      // the device analyses too rarely: nothing can be judged
+      this._issue = 'slow-analysis';
+      this._endUtterance(false);
+      return;
+    }
+    if (this._issue === 'slow-analysis') {
+      this._issue = null;
+    }
     if (frame.midi === null) {
       if (this._utteranceStart === null) {
         return;
@@ -109,9 +143,9 @@ export class RangeHoldFinder {
     ) {
       this._utterance.shift();
     }
-    const heldMs = t - this._utteranceStart + FRAME_MS;
+    const heldMs = t - this._utteranceStart + frameMs;
     if (heldMs >= RANGE_HOLD_MS) {
-      const note = steadyNoteOf(this._utterance);
+      const note = steadyNoteOf(this._utterance, RANGE_HOLD_MS, frameMs);
       if (note !== null) {
         this._utteranceHadHold = true;
         this._issue = null;
@@ -142,7 +176,7 @@ export class RangeHoldFinder {
 
   private _endUtterance(judge: boolean): void {
     if (judge && this._utteranceStart !== null && !this._utteranceHadHold) {
-      const lengthMs = this._lastClearAt! - this._utteranceStart + FRAME_MS;
+      const lengthMs = this._lastClearAt! - this._utteranceStart + this.frameMs;
       if (lengthMs >= RANGE_IGNORE_SHORTER_MS) {
         this._issue = lengthMs < RANGE_HOLD_MS ? 'too-short' : 'unsteady';
       }
@@ -181,7 +215,12 @@ export function rangeCheckText(reason: 'reversed' | 'too-narrow'): string {
 }
 
 export function holdIssueText(issue: HoldIssue): string {
-  return issue === 'too-short'
-    ? 'Ses çok kısa duyuldu. Aynı sesi en az 2 saniye tut.'
-    : 'Ses dalgalandı. Tek bir sesi düz ve sakin tut.';
+  switch (issue) {
+    case 'too-short':
+      return 'Ses çok kısa duyuldu. Aynı sesi en az 2 saniye tut.';
+    case 'unsteady':
+      return 'Ses dalgalandı. Tek bir sesi düz ve sakin tut.';
+    case 'slow-analysis':
+      return 'Cihaz sesi yeterince sık analiz edemiyor, bu yüzden ölçüm yapılamıyor. Hazır seçeneklerden birini seç.';
+  }
 }

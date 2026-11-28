@@ -17,8 +17,11 @@ export interface TracePoint {
   cls: TraceClass;
 }
 
-/** Points older than this are dropped (the graph shows ~4 s of the past). */
-export const TRACE_KEEP_MS = 8000;
+/**
+ * Points older than this are dropped (the live graph shows ~4 s of the past; the results show the
+ * whole last round, up to RESULT_MAX_SECONDS).
+ */
+export const TRACE_KEEP_MS = 20000;
 
 export class VoiceTrace {
   readonly guard = new PlaybackGuard();

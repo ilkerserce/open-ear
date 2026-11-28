@@ -136,6 +136,7 @@ export class PitchGraphComponent implements AfterViewInit, OnDestroy {
     const snapshot = this.source()(now);
     const layout: GraphLayout = {
       ...DEFAULT_LAYOUT,
+      ...snapshot.layout,
       width: this._size.width,
       height: this._size.height,
     };
@@ -143,7 +144,7 @@ export class PitchGraphComponent implements AfterViewInit, OnDestroy {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this._backgroundFor(layout, snapshot.view), 0, 0);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    drawForeground(ctx, layout, snapshot, now);
+    drawForeground(ctx, layout, snapshot, snapshot.frozenAt ?? now);
   }
 
   private _backgroundFor(
