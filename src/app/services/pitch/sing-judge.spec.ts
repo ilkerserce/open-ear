@@ -1,6 +1,7 @@
 import {
   SING_GUARD_MARGIN_MS,
   SING_HOLD_MS,
+  SING_MAX_FRAME_MS,
   SING_QUIET_MS,
   SING_STUCK_WAITING_MS,
   SING_TIMEOUT_EXTENSION_MS,
@@ -383,6 +384,32 @@ describe('SingJudge', () => {
     }
   });
 
+  describe('a device that analyses too rarely', () => {
+    for (const frameMs of [SING_MAX_FRAME_MS + 20, 170, 250]) {
+      it(`refuses to judge at ${frameMs} ms between frames (too little of the voice is analysed)`, () => {
+        const driver = newDriver();
+        driver.frameMs = frameMs;
+        driver.silence(1000);
+        expect(driver.judge.isTooSlow).toBeTrue();
+        driver.hold(52, 3000);
+        driver.silence(2000);
+        expect(driver.results).toEqual([]);
+        expect(driver.judge.phase).toBe('blocked');
+      });
+    }
+
+    it('judges again once the frames come often enough', () => {
+      const driver = newDriver();
+      driver.frameMs = 170;
+      driver.silence(1000);
+      expect(driver.judge.isTooSlow).toBeTrue();
+      driver.frameMs = 40;
+      driver.silence(1500);
+      expect(driver.judge.isTooSlow).toBeFalse();
+      expect(driver.hold(52, 700)?.kind).toBe('correct');
+    });
+  });
+
   describe('timeout', () => {
     it('does not cut off a voice that starts just before the timeout', () => {
       const driver = readyDriver();
@@ -408,6 +435,49 @@ describe('SingJudge', () => {
   });
 
   describe('a constant sound in the room ("Yine de dinle")', () => {
+    /** A hum that keeps the judge waiting for silence until it offers to listen anyway. */
+    function stuckOnHum(midi: number, rms = 0.05): Driver {
+      const driver = newDriver('medium');
+      driver.feed(SING_STUCK_WAITING_MS + 200, () => voiced(midi, 0.95, rms));
+      expect(driver.judge.isStuckWaitingForQuiet).toBeTrue();
+      expect(driver.judge.listenAnyway()).toBeTrue();
+      return driver;
+    }
+
+    it('the hum itself is never judged, even 10 cents from the target', () => {
+      const driver = stuckOnHum(52.1);
+      driver.feed(SING_TIMEOUT_MS + 1000, () => voiced(52.1));
+      expect(driver.results.map((r) => r.kind)).toEqual(['silence']);
+    });
+
+    it('a hum at a fifth from the target is not a wrong note', () => {
+      const driver = stuckOnHum(59); // B against E
+      driver.feed(SING_TIMEOUT_MS + 1000, (_t, i) =>
+        voiced(59 + (i % 2 ? 0.05 : -0.05), 0.95, 0.05 * (i % 3 ? 1 : 1.3)),
+      );
+      expect(driver.results.map((r) => r.kind)).toEqual(['silence']);
+    });
+
+    it('the user singing the hummed note clearly louder is judged', () => {
+      const driver = stuckOnHum(52.1);
+      driver.feed(400, () => voiced(52.1));
+      driver.feed(800, () => voiced(52, 0.95, 0.15)); // ~+10 dB
+      expect(driver.results.map((r) => r.kind)).toEqual(['correct']);
+    });
+
+    it('after the hum stops, the user is judged as usual (also at the same level)', () => {
+      const driver = stuckOnHum(52.1);
+      driver.silence(500);
+      driver.hold(52, 800);
+      expect(driver.results.map((r) => r.kind)).toEqual(['correct']);
+    });
+
+    it('a different note sung over the hum is judged', () => {
+      const driver = stuckOnHum(59);
+      driver.hold(52, 800);
+      expect(driver.results.map((r) => r.kind)).toEqual(['correct']);
+    });
+
     it('waiting for silence that never comes is reported, and listening can start anyway', () => {
       const driver = newDriver();
       expect(driver.judge.listenAnyway()).toBeFalse(); // nothing heard yet

@@ -47,10 +47,15 @@ export type SingPanelPhase =
   | 'starting'
   | 'completed'
   /** Waiting for silence for a long time (a constant sound in the room). */
-  | 'stuck-waiting';
+  | 'stuck-waiting'
+  /** The device analyses the microphone too rarely to judge (SingJudge.isTooSlow). */
+  | 'too-slow';
 
-/** The live bar shows ±this many cents around the target note. */
-const LIVE_RANGE_CENTS = 100;
+/** The live bar shows ±this many cents around the target note (once the target may be shown). */
+const TARGET_RANGE_CENTS = 100;
+/** Before that it shows ±50 cents around the nearest note, "Tam" within ±25. */
+const NEAREST_NOTE_RANGE_CENTS = 50;
+const NEAREST_NOTE_IN_TUNE_CENTS = 25;
 
 export interface SingResultView {
   kind: SingResult['kind'];
@@ -169,6 +174,12 @@ export class SingPanelComponent implements OnDestroy {
   private readonly _judgePhase = signal<SingPhase>('blocked');
   private readonly _needsSilence = signal(false);
   private readonly _stuckWaiting = signal(false);
+  private readonly _tooSlow = signal(false);
+  /**
+   * Whether the live bar may measure against the target: only after a wrong attempt at this
+   * question. Before that it would show the answer (sliding until the bar turns green).
+   */
+  private readonly _targetRevealed = signal(false);
   private readonly _result = signal<SingResult | null>(null);
   /** The current question's target (questions are not signals; kept in sync by syncWithQuestion). */
   private readonly _target = signal<SingTarget | null>(null);
@@ -190,6 +201,9 @@ export class SingPanelComponent implements OnDestroy {
     }
     if (this._isQuestionCompleted()) {
       return 'completed';
+    }
+    if (this._tooSlow()) {
+      return 'too-slow';
     }
     if (this._judgePhase() === 'waiting-quiet' && this._stuckWaiting()) {
       return 'stuck-waiting';
@@ -217,6 +231,8 @@ export class SingPanelComponent implements OnDestroy {
         return "Bu soru tamam. Devam etmek için Sonraki'ye dokun.";
       case 'stuck-waiting':
         return 'Ortamda sürekli bir ses var. Mümkünse sessiz bir yere geç ya da yine de dinlememi iste.';
+      case 'too-slow':
+        return 'Cihaz sesi yeterince sık analiz edemiyor. Diğer uygulamaları ve sekmeleri kapatıp bekle.';
       default:
         return '';
     }
@@ -236,20 +252,34 @@ export class SingPanelComponent implements OnDestroy {
       : null;
   });
 
-  /** The live bar's range (cents around the target note). */
-  readonly liveRangeCents = LIVE_RANGE_CENTS;
+  /** Whether the live bar and note name refer to the target (see _targetRevealed). */
+  readonly showsTarget = computed(
+    () => this._targetRevealed() && !!this._target(),
+  );
 
+  /** The live bar's range in cents. */
+  readonly liveRangeCents = computed(() =>
+    this.showsTarget() ? TARGET_RANGE_CENTS : NEAREST_NOTE_RANGE_CENTS,
+  );
+
+  /**
+   * The name of the sung note. Once the target may be shown, in the exercise's labels (e.g. the
+   * degree in the key); before that the plain note name (a degree label would show the answer).
+   */
   readonly liveLabel = computed(() => {
     const reading = this.liveReading();
     const target = this._target();
-    return reading && target
+    if (!reading || !target) {
+      return null;
+    }
+    return this.showsTarget()
       ? target.labelByPitchClass[mod(reading.midi, 12)]
-      : null;
+      : reading.turkishName;
   });
 
   /**
-   * Distance of the live pitch from the TARGET note (any octave), in cents, as the judge measures it
-   * (so "Tam" on the bar means the judge would accept it).
+   * Cents on the live bar: from the nearest note at first; after a wrong attempt, from the TARGET
+   * note (any octave) as the judge measures it (so "Tam" means the judge would accept it).
    */
   readonly liveCents = computed(() => {
     const reading = this.liveReading();
@@ -258,12 +288,21 @@ export class SingPanelComponent implements OnDestroy {
       return null;
     }
     return Math.round(
-      semitonesFromPitchClass(reading.exactMidi, target.pitchClass) * 100,
+      this.showsTarget()
+        ? semitonesFromPitchClass(reading.exactMidi, target.pitchClass) * 100
+        : reading.cents,
     );
   });
 
-  /** The zone that counts as "Tam" on the live bar: the chosen tolerance. */
-  readonly inTuneCents = computed(() => this._target()?.toleranceCents ?? 25);
+  /** The zone that counts as "Tam" on the live bar: the chosen tolerance once the target is shown. */
+  readonly inTuneCents = computed(() =>
+    this.showsTarget()
+      ? this._target()!.toleranceCents
+      : Math.min(
+          NEAREST_NOTE_IN_TUNE_CENTS,
+          this._target()?.toleranceCents ?? 25,
+        ),
+  );
 
   readonly liveTuning = computed((): Tuning | null => {
     const cents = this.liveCents();
@@ -378,6 +417,8 @@ export class SingPanelComponent implements OnDestroy {
       this._judgePhase.set('blocked');
       this._needsSilence.set(false);
       this._stuckWaiting.set(false);
+      this._tooSlow.set(false);
+      this._targetRevealed.set(false);
     } else if (question !== this._judgedQuestion) {
       // the same question, rebuilt by a settings change
       this._judgedQuestion = question;
@@ -386,6 +427,11 @@ export class SingPanelComponent implements OnDestroy {
         // listen again with the new settings (e.g. the tolerance)
         this.retry();
       }
+    }
+    if (this._state.currentAnswers().length === 0 && this._result()) {
+      // the question is being replaced (or getting a new one failed): its result is over
+      this._result.set(null);
+      this._judgePhase.set('blocked');
     }
     return target;
   }
@@ -407,6 +453,11 @@ export class SingPanelComponent implements OnDestroy {
   private _onFrame(reading: PitchReading | null): void {
     const target = this.syncWithQuestion();
     if (!target || !this._judge) {
+      return;
+    }
+    if (this._state.currentAnswers().length === 0) {
+      // no question to answer (it is loading, or getting the next one failed): judging now would
+      // judge the previous question's target
       return;
     }
     const audibleUntil = this._player.getAudibleUntil();
@@ -433,6 +484,7 @@ export class SingPanelComponent implements OnDestroy {
     this._judgePhase.set(judge.phase);
     this._needsSilence.set(judge.needsSilence);
     this._stuckWaiting.set(judge.isStuckWaitingForQuiet);
+    this._tooSlow.set(judge.isTooSlow);
     if (result) {
       this._audibleUntilAtResult = audibleUntil;
       this._result.set(result);
@@ -447,9 +499,11 @@ export class SingPanelComponent implements OnDestroy {
         this._state.answer(rightAnswer);
         return;
       case 'off-pitch':
+        this._targetRevealed.set(true);
         this._state.answer(target.offPitchAnswer);
         return;
       case 'wrong-note': {
+        this._targetRevealed.set(true);
         const answer = target.answerByPitchClass[result.sungPitchClass];
         this._state.answer(
           answer && answer !== rightAnswer ? answer : target.offPitchAnswer,

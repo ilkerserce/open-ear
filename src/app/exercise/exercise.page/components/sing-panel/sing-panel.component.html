@@ -83,7 +83,7 @@
       </div>
       <div class="details">
         @if (liveReading(); as r) {
-          @if (!target()?.targetLabel) {
+          @if (!showsTarget() || !target()?.targetLabel) {
             <span class="letter">{{ r.letterName }}</span>
           }
         } @else {
@@ -93,7 +93,7 @@
       <app-pitch-meter
         [cents]="liveCents()"
         [inTuneCents]="inTuneCents()"
-        [rangeCents]="liveRangeCents"
+        [rangeCents]="liveRangeCents()"
       ></app-pitch-meter>
     </div>
   }

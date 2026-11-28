@@ -90,9 +90,24 @@ export const SING_STUCK_WAITING_MS = 5000;
  * the actual spacing of the frames it gets (slow phones, busy pages) and uses that instead.
  */
 const FRAME_MS = 40;
-/** The measured frame spacing is clamped to this range (ms). */
+/** The measured frame spacing is clamped to at least this (ms). */
 const MIN_FRAME_MS = 10;
-const MAX_FRAME_MS = 250;
+/**
+ * Above this frame spacing (ms) too little of the voice is analysed to judge it safely (each frame
+ * covers only ~43 ms of audio): the judge refuses to judge ({@link SingJudge.isTooSlow}).
+ */
+export const SING_MAX_FRAME_MS = 100;
+/** A steady pitch needs at least this many agreeing frames, however slow the device. */
+const MIN_STABLE_FRAMES = 4;
+/**
+ * "Yine de dinle": frames within this distance (in semitones, any octave) of the ambient tone that
+ * was sounding at the tap are that tone, not the user...
+ */
+const AMBIENT_PITCH_SEMITONES = 1;
+/** ...unless they are at least this much louder (2× RMS = +6 dB). */
+const AMBIENT_LOUDER_FACTOR = 2;
+/** How much of the sound before the tap is used to measure the ambient tone (ms). */
+const AMBIENT_MEASURE_MS = 1000;
 /** Gaps longer than this are pauses (e.g. a hidden page), not the frame spacing. */
 const MAX_GAP_MS = 1000;
 /** Number of recent frame gaps the spacing is measured from. */
@@ -188,6 +203,11 @@ export class SingJudge {
   private _waitingSince: number | null = null;
   private _lastFrameTime: number | null = null;
   private _gaps: number[] = [];
+  /** Clear frames heard while waiting for silence (to measure an ambient tone). */
+  private _recentClear: { time: number; midi: number; rms: number }[] = [];
+  /** The constant tone that was sounding when listening started anyway ("Yine de dinle"). */
+  private _ambient: { midi: number; rms: number } | null = null;
+  private _ambientGapSince: number | null = null;
 
   constructor(readonly options: SingJudgeOptions) {}
 
@@ -196,12 +216,23 @@ export class SingJudge {
    * frames came in.
    */
   get frameMs(): number {
+    return Math.min(SING_MAX_FRAME_MS, this._measuredFrameMs());
+  }
+
+  /**
+   * True while the frames come in too rarely (more than SING_MAX_FRAME_MS apart, e.g. a very slow
+   * or overloaded device) to judge safely: nothing is judged then.
+   */
+  get isTooSlow(): boolean {
+    return this._measuredFrameMs() > SING_MAX_FRAME_MS;
+  }
+
+  private _measuredFrameMs(): number {
     if (this._gaps.length < 3) {
       return FRAME_MS;
     }
     const sorted = [...this._gaps].sort((a, b) => a - b);
-    const median = sorted[Math.floor(sorted.length / 2)];
-    return Math.min(MAX_FRAME_MS, Math.max(MIN_FRAME_MS, median));
+    return Math.max(MIN_FRAME_MS, sorted[Math.floor(sorted.length / 2)]);
   }
 
   /**
@@ -221,11 +252,17 @@ export class SingJudge {
    * Starts listening without the moment of silence ("Yine de dinle"). Only possible while waiting
    * for silence, i.e. when the app's own sound already ended (with the margin); a new playback still
    * blocks judging as usual. Returns whether it started listening.
+   *
+   * The constant tone that kept it waiting is measured, and frames of that tone (same pitch class,
+   * not clearly louder) are ignored, so only a new sound (the user) can be judged. Once that tone
+   * stops (SING_QUIET_MS without any clear pitch), listening goes on as usual.
    */
   listenAnyway(): boolean {
     if (this._phase !== 'waiting-quiet' || this._lastFrameTime === null) {
       return false;
     }
+    this._ambient = this._measureAmbient();
+    this._ambientGapSince = null;
     this._phase = 'ready';
     this._readyAt = this._lastFrameTime;
     this._noisySince = null;
@@ -286,7 +323,16 @@ export class SingJudge {
       return null;
     }
 
-    const clear = isClearFrame(frame.reading);
+    if (this.isTooSlow) {
+      // too little of the voice would be analysed: judge nothing (start over when it is faster)
+      if (this._phase !== 'blocked') {
+        this._phase = 'blocked';
+        this._resetCollection();
+      }
+      return null;
+    }
+
+    let clear = isClearFrame(frame.reading);
 
     if (this._phase === 'blocked' || this._phase === 'waiting-quiet') {
       if (this._phase === 'blocked') {
@@ -294,6 +340,14 @@ export class SingJudge {
       }
       this._phase = 'waiting-quiet';
       if (clear) {
+        this._recentClear.push({
+          time: t,
+          midi: frame.reading!.exactMidi,
+          rms: frame.reading!.rms,
+        });
+        while (this._recentClear[0].time < t - AMBIENT_MEASURE_MS) {
+          this._recentClear.shift();
+        }
         this._quietSince = null;
         this._noisySince ??= t;
         this._lastClearAt = t;
@@ -314,6 +368,19 @@ export class SingJudge {
     }
 
     // 'ready' or 'hearing': collect
+    if (this._ambient) {
+      if (!clear) {
+        this._ambientGapSince ??= t;
+        if (t - this._ambientGapSince >= SING_QUIET_MS) {
+          this._ambient = null; // the constant tone stopped
+        }
+      } else {
+        this._ambientGapSince = null;
+        if (this._isAmbient(frame.reading!)) {
+          clear = false; // the tone that was there before, not the user
+        }
+      }
+    }
     const readyAt = this._readyAt!;
     const frameMs = this.frameMs;
     this._frames.push({
@@ -438,6 +505,37 @@ export class SingJudge {
     this._lastStable = null;
     this._stableWrongSince = null;
     this._waitingSince = null;
+    this._recentClear = [];
+    this._ambient = null;
+    this._ambientGapSince = null;
+  }
+
+  /** The tone heard just before "Yine de dinle" (median pitch and level), if any. */
+  private _measureAmbient(): { midi: number; rms: number } | null {
+    const frames = this._recentClear;
+    if (!frames.length) {
+      return null;
+    }
+    const reference = frames[frames.length - 1].midi;
+    const median = (values: number[]) =>
+      [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+    return {
+      midi: median(
+        frames.map(
+          (f) => reference + semitonesFromPitchClass(f.midi, reference),
+        ),
+      ),
+      rms: median(frames.map((f) => f.rms)),
+    };
+  }
+
+  private _isAmbient(reading: SingReading): boolean {
+    const ambient = this._ambient!;
+    return (
+      Math.abs(semitonesFromPitchClass(reading.exactMidi, ambient.midi)) <=
+        AMBIENT_PITCH_SEMITONES &&
+      reading.rms < ambient.rms * AMBIENT_LOUDER_FACTOR
+    );
   }
 
   private _measureFrameSpacing(t: number): void {
@@ -461,7 +559,7 @@ export class SingJudge {
     const frames = this._frames;
     // enough agreeing frames to cover 75% of the hold time at the actual frame spacing
     const minFrames = Math.max(
-      3,
+      MIN_STABLE_FRAMES,
       Math.floor((SING_HOLD_MS / frameMs) * SING_MIN_AGREEING_SHARE),
     );
     // each half of the window needs a few frames for the drift check (3 at 40 ms, 1 at 80+ ms)
