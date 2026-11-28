@@ -1,0 +1,9 @@
+.akort-entry ion-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  ion-icon {
+    color: var(--ion-color-primary);
+  }
+}

@@ -141,6 +141,11 @@
                 "glob": "**/*",
                 "input": "node_modules/@audio-samples",
                 "output": "samples"
+              },
+              {
+                "glob": "piano/*.mp3",
+                "input": "src/samples",
+                "output": "samples"
               }
             ],
             "stylePreprocessorOptions": {

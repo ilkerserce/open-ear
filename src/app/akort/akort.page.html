@@ -1,0 +1,184 @@
+<ion-header [translucent]="true">
+  <ion-toolbar [color]="'primary'">
+    <ion-buttons slot="start">
+      <ion-back-button
+        aria-label="Geri"
+        defaultHref="/home"
+        [text]="backButtonText"
+      ></ion-back-button>
+    </ion-buttons>
+    <ion-title>Akort</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true">
+  <div class="akort">
+    <section
+      class="display"
+      [class.in-tune]="tuning() === 'in-tune'"
+      [class.inactive]="!reading()"
+      aria-live="polite"
+    >
+      <div class="note-name" data-test="note-name">
+        {{ reading()?.turkishName ?? '–' }}
+      </div>
+      <div class="details" data-test="details">
+        @if (reading(); as r) {
+        <span class="letter">{{ r.letterName }}</span>
+        <span class="separator">·</span>
+        <span>{{ r.frequency | number: '1.1-1' }} Hz</span>
+        } @else {
+        <span>&nbsp;</span>
+        }
+      </div>
+
+      <div
+        class="meter"
+        role="meter"
+        aria-label="Sapma (sent)"
+        aria-valuemin="-50"
+        aria-valuemax="50"
+        [attr.aria-valuenow]="roundedCents()"
+      >
+        <div class="meter-track">
+          <div class="in-tune-zone"></div>
+          <div class="tick" style="left: 0%"></div>
+          <div class="tick" style="left: 25%"></div>
+          <div class="tick center" style="left: 50%"></div>
+          <div class="tick" style="left: 75%"></div>
+          <div class="tick" style="left: 100%"></div>
+          <div
+            class="needle"
+            [class.hidden]="!reading()"
+            [style.left.%]="needlePercent()"
+          ></div>
+        </div>
+        <div class="meter-labels">
+          <span>−50</span>
+          <span>0</span>
+          <span>+50</span>
+        </div>
+        <div class="meter-words">
+          <span>Pes</span>
+          <span>Tiz</span>
+        </div>
+      </div>
+
+      <div class="status" data-test="status">
+        @if (statusText(); as s) {
+        <div
+          class="status-label"
+          [class.flat]="tuning() === 'flat'"
+          [class.in-tune]="tuning() === 'in-tune'"
+          [class.sharp]="tuning() === 'sharp'"
+        >
+          {{ s.label }}
+        </div>
+        <div class="status-hint">{{ s.hint }} ({{ centsText() }} sent)</div>
+        } @else {
+        <div class="status-hint">{{ waitingText() }}</div>
+        }
+      </div>
+
+      <ion-button
+        class="toggle"
+        expand="block"
+        size="large"
+        data-test="toggle"
+        [color]="pitch.isListening() ? 'medium' : 'primary'"
+        (click)="toggleListening()"
+      >
+        <ion-icon
+          slot="start"
+          [name]="pitch.isListening() ? 'stop' : 'mic'"
+        ></ion-icon>
+        {{ pitch.isListening() || pitch.status() === 'starting' ? 'Durdur' :
+        'Başlat' }}
+      </ion-button>
+    </section>
+
+    @if (micError(); as error) {
+    <ion-card class="mic-error" color="warning" data-test="mic-error">
+      <ion-card-header>
+        <ion-card-title>{{ error.title }}</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        @for (line of error.body; track line) {
+        <p>{{ line }}</p>
+        }
+      </ion-card-content>
+    </ion-card>
+    }
+
+    <ion-card class="self-test">
+      <ion-card-header>
+        <ion-card-title>Kendini test et</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <p>
+          Akort aletinin bu cihazda doğru çalışıp çalışmadığını kontrol et.
+          Uygulama piyanoyla birkaç nota çalar ve aynı anda mikrofonla dinler.
+          Senin bir şey yapmana gerek yok.
+        </p>
+        <p class="hint">
+          <ion-icon name="volume-high-outline"></ion-icon>
+          Telefonun sesini aç. iPhone'da yandaki sessiz mod düğmesi kapalı
+          olsun. Sessiz bir yerde dene.
+        </p>
+
+        <ion-button
+          expand="block"
+          fill="outline"
+          data-test="self-test"
+          [disabled]="selfTest.state() === 'running'"
+          (click)="runSelfTest()"
+        >
+          <ion-icon slot="start" name="musical-notes-outline"></ion-icon>
+          Kendini test et
+        </ion-button>
+
+        @if (selfTestProgress(); as progress) {
+        <p class="progress">
+          <ion-spinner name="dots"></ion-spinner>
+          {{ progress }}
+        </p>
+        } @if (selfTest.results().length) {
+        <ion-list class="results" lines="none">
+          @for (result of selfTest.results(); track $index) {
+          <ion-item>
+            <ion-icon
+              slot="start"
+              [name]="resultIcon(result)"
+              [color]="result.outcome === 'correct' ? 'success' : 'danger'"
+            ></ion-icon>
+            <ion-label class="ion-text-wrap">
+              <strong
+                >{{ result.expected.turkishName }} ({{
+                result.expected.letterName }})</strong
+              >: {{ resultText(result) }}
+            </ion-label>
+          </ion-item>
+          }
+        </ion-list>
+        } @if (selfTestSummary(); as summary) {
+        <p
+          class="summary"
+          [class.ok]="summary.ok"
+          data-test="self-test-summary"
+        >
+          {{ summary.text }}
+        </p>
+        } @if (selfTest.state() === 'mic-error') {
+        <p class="summary">
+          Test için mikrofon gerekiyor. Yukarıdaki açıklamaya göz at.
+        </p>
+        }
+      </ion-card-content>
+    </ion-card>
+
+    <p class="footnote">
+      La (A4) = 440 Hz. Ses yalnızca bu cihazda işlenir; hiçbir yere kaydedilmez
+      ya da gönderilmez.
+    </p>
+  </div>
+</ion-content>

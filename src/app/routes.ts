@@ -11,6 +11,10 @@ export const routes: Routes = [
     loadChildren: () => import('./about/routes').then((m) => m.routes),
   },
   {
+    path: 'akort',
+    loadChildren: () => import('./akort/routes').then((m) => m.routes),
+  },
+  {
     path: 'exercise/:id',
     loadChildren: () => import('./exercise/routes').then((m) => m.routes),
   },

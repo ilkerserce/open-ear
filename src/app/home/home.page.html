@@ -20,6 +20,23 @@
 
 <ion-content [fullscreen]="true">
   <ion-list>
+    <ion-card
+      class="akort-entry"
+      button
+      data-test="akort-entry"
+      [routerLink]="'/akort'"
+    >
+      <ion-card-header>
+        <ion-card-title>
+          <ion-icon name="mic-outline" aria-hidden="true"></ion-icon>
+          Akort
+        </ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        Çaldığın ya da söylediğin notayı gösterir; sesin pes mi, tam mı, tiz mi
+        söyler. Mikrofon kullanır.
+      </ion-card-content>
+    </ion-card>
     @for (exercise of exerciseList; track exercise) {
     <app-exercise-summary [exercise]="exercise"></app-exercise-summary>
     }
