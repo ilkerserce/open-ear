@@ -1,0 +1,114 @@
+@if (view(); as v) { @if (v.blocks.length > 0) {
+<ion-card class="daily-plan" data-test="daily-plan">
+  <ion-card-header>
+    <ion-card-title>
+      <ion-icon name="calendar-outline" aria-hidden="true"></ion-icon>
+      Bugünün antrenmanı
+    </ion-card-title>
+    <ion-card-subtitle data-test="plan-summary">
+      Hedef: yaklaşık {{ v.targetMinutes }} dakika &middot;
+      {{ v.completedBlocks }}/{{ v.blocks.length }} bölüm tamam
+    </ion-card-subtitle>
+  </ion-card-header>
+
+  <ion-card-content>
+    @if (v.allDone) {
+    <p class="celebration" data-test="plan-celebration">
+      <ion-icon name="trophy-outline" aria-hidden="true"></ion-icon>
+      Tebrikler! Bugünün antrenmanını bitirdin. Yarın yeni bir plan seni
+      bekliyor.
+    </p>
+    }
+
+    <ion-list lines="full" class="blocks">
+      @for (item of v.blocks; track item.block.exerciseId; let i = $index) {
+      <ion-item
+        button
+        detail="true"
+        class="plan-block"
+        [class.plan-block-done]="item.progress.complete"
+        [routerLink]="'/exercise/' + item.block.exerciseId"
+        [attr.aria-label]="blockLabel(item)"
+        data-test="plan-block"
+        (click)="initAudioPlayer()"
+      >
+        <ion-icon
+          slot="start"
+          [name]="item.progress.complete ? 'checkmark-circle' : 'ellipse-outline'"
+          [color]="item.progress.complete ? 'success' : 'medium'"
+          aria-hidden="true"
+        ></ion-icon>
+        <ion-label class="ion-text-wrap">
+          <h3>
+            {{ exerciseName(item.block.exerciseId) }}
+            <span class="block-questions">{{ item.block.questions }} soru</span>
+          </h3>
+          <p class="block-reason">{{ item.block.reason }}</p>
+          @if (!item.progress.complete && i === firstIncompleteIndex() &&
+          item.block.hint) {
+          <p class="block-hint" data-test="plan-hint">
+            <ion-icon name="bulb-outline" aria-hidden="true"></ion-icon>
+            {{ item.block.hint }}
+          </p>
+          }
+          <div class="block-progress">
+            <ion-progress-bar
+              [value]="item.progress.done / item.block.questions"
+              [color]="item.progress.complete ? 'success' : 'primary'"
+              aria-hidden="true"
+            ></ion-progress-bar>
+            <span class="block-count" data-test="plan-block-count">
+              {{ item.progress.done }}/{{ item.block.questions }}
+            </span>
+          </div>
+        </ion-label>
+      </ion-item>
+      }
+    </ion-list>
+
+    @if (settingsOpen()) {
+    <div class="plan-settings" data-test="plan-settings">
+      <p class="muted">Günde kaç dakika çalışmak istersin?</p>
+      <ion-segment
+        [value]="v.targetMinutes"
+        (ionChange)="setTarget($event.detail.value)"
+        aria-label="Günlük hedef süre"
+      >
+        @for (minutes of targetOptions; track minutes) {
+        <ion-segment-button [value]="minutes">
+          <ion-label>{{ minutes }} dk</ion-label>
+        </ion-segment-button>
+        }
+      </ion-segment>
+    </div>
+    }
+
+    <div class="plan-actions">
+      <ion-button
+        fill="clear"
+        size="small"
+        data-test="plan-settings-toggle"
+        [attr.aria-expanded]="settingsOpen()"
+        (click)="toggleSettings()"
+      >
+        <ion-icon slot="start" name="time-outline" aria-hidden="true"></ion-icon>
+        Süre
+      </ion-button>
+      <ion-button
+        fill="clear"
+        size="small"
+        data-test="plan-refresh"
+        [disabled]="busy()"
+        (click)="regenerate()"
+      >
+        <ion-icon
+          slot="start"
+          name="refresh-outline"
+          aria-hidden="true"
+        ></ion-icon>
+        Planı yenile
+      </ion-button>
+    </div>
+  </ion-card-content>
+</ion-card>
+} }

@@ -1,0 +1,125 @@
+:host {
+  display: block;
+}
+
+.daily-plan {
+  ion-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    ion-icon {
+      color: var(--ion-color-primary);
+    }
+  }
+
+  ion-card-subtitle {
+    margin-top: 4px;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .celebration {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 0 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    color: var(--ion-color-success-shade);
+    background: rgba(var(--ion-color-success-rgb), 0.12);
+    font-weight: 600;
+
+    ion-icon {
+      flex: none;
+      margin-top: 2px;
+      font-size: 1.3rem;
+    }
+  }
+
+  .blocks {
+    padding: 0;
+    background: transparent;
+  }
+
+  .plan-block {
+    --padding-start: 0;
+    --inner-padding-end: 0;
+    --background: transparent;
+
+    h3 {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px 8px;
+      font-weight: 600;
+    }
+
+    .block-questions {
+      font-size: 0.85rem;
+      font-weight: 400;
+      color: var(--ion-color-medium);
+    }
+
+    .block-reason {
+      font-size: 0.85rem;
+      white-space: normal;
+    }
+
+    .block-hint {
+      display: flex;
+      align-items: flex-start;
+      gap: 4px;
+      margin-top: 4px;
+      font-size: 0.8rem;
+      white-space: normal;
+      color: var(--ion-color-primary);
+
+      ion-icon {
+        flex: none;
+        margin-top: 2px;
+      }
+    }
+
+    .block-progress {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+
+      ion-progress-bar {
+        flex: 1;
+        border-radius: 4px;
+      }
+    }
+
+    .block-count {
+      min-width: 3.2em;
+      text-align: right;
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--ion-color-medium);
+    }
+  }
+
+  .plan-block-done h3 {
+    color: var(--ion-color-medium);
+  }
+
+  .plan-settings {
+    margin-top: 8px;
+
+    .muted {
+      margin: 0 0 6px;
+      font-size: 0.85rem;
+      color: var(--ion-color-medium);
+    }
+  }
+
+  .plan-actions {
+    display: flex;
+    justify-content: space-between;
+    margin: 8px -8px -8px;
+  }
+}
