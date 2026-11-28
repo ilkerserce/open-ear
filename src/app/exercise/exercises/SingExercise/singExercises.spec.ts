@@ -167,6 +167,16 @@ describe('singDegreeExercise ("Dereceyi Söyle")', () => {
     }
   });
 
+  it('always plays the cadence: "Kadans çal" is not offered (the cadence is the question)', () => {
+    expect(singDegreeExercise.hiddenGlobalSettings).toEqual(
+      jasmine.arrayWithExactContents([
+        'playCadence',
+        'answerQuestionAutomatically',
+        'bpm',
+      ]),
+    );
+  });
+
   it('sets up the key with a cadence and plays nothing else', () => {
     const question = getSingDegreeQuestion(
       'G',

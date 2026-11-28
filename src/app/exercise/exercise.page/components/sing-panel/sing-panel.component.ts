@@ -22,6 +22,7 @@ import {
   SingPhase,
   SingResult,
   mod,
+  semitonesFromPitchClass,
 } from '../../../../services/pitch/sing-judge';
 import { PlayerService } from '../../../../services/player.service';
 import {
@@ -40,7 +41,16 @@ const MIC_ERROR_OPTIONS: MicErrorTextOptions = {
 /** Seconds the reference note ("Doğru notayı dinle") is played. */
 const REFERENCE_NOTE_SECONDS = 1.2;
 
-export type SingPanelPhase = SingPhase | 'idle' | 'starting' | 'completed';
+export type SingPanelPhase =
+  | SingPhase
+  | 'idle'
+  | 'starting'
+  | 'completed'
+  /** Waiting for silence for a long time (a constant sound in the room). */
+  | 'stuck-waiting';
+
+/** The live bar shows ±this many cents around the target note. */
+const LIVE_RANGE_CENTS = 100;
 
 export interface SingResultView {
   kind: SingResult['kind'];
@@ -153,10 +163,12 @@ export class SingPanelComponent implements OnDestroy {
 
   private _judge: SingJudge | null = null;
   private _judgedQuestion: Question | null = null;
+  private _judgedSerial: number | null = null;
   private _audibleUntilAtResult: number | null = null;
 
   private readonly _judgePhase = signal<SingPhase>('blocked');
   private readonly _needsSilence = signal(false);
+  private readonly _stuckWaiting = signal(false);
   private readonly _result = signal<SingResult | null>(null);
   /** The current question's target (questions are not signals; kept in sync by syncWithQuestion). */
   private readonly _target = signal<SingTarget | null>(null);
@@ -176,8 +188,11 @@ export class SingPanelComponent implements OnDestroy {
     if (this._result()) {
       return 'done';
     }
-    if (this._state.isQuestionCompleted) {
+    if (this._isQuestionCompleted()) {
       return 'completed';
+    }
+    if (this._judgePhase() === 'waiting-quiet' && this._stuckWaiting()) {
+      return 'stuck-waiting';
     }
     return this._judgePhase();
   });
@@ -200,6 +215,8 @@ export class SingPanelComponent implements OnDestroy {
         return 'Dinliyorum…';
       case 'completed':
         return "Bu soru tamam. Devam etmek için Sonraki'ye dokun.";
+      case 'stuck-waiting':
+        return 'Ortamda sürekli bir ses var. Mümkünse sessiz bir yere geç ya da yine de dinlememi iste.';
       default:
         return '';
     }
@@ -219,6 +236,9 @@ export class SingPanelComponent implements OnDestroy {
       : null;
   });
 
+  /** The live bar's range (cents around the target note). */
+  readonly liveRangeCents = LIVE_RANGE_CENTS;
+
   readonly liveLabel = computed(() => {
     const reading = this.liveReading();
     const target = this._target();
@@ -227,15 +247,23 @@ export class SingPanelComponent implements OnDestroy {
       : null;
   });
 
+  /**
+   * Distance of the live pitch from the TARGET note (any octave), in cents, as the judge measures it
+   * (so "Tam" on the bar means the judge would accept it).
+   */
   readonly liveCents = computed(() => {
     const reading = this.liveReading();
-    return reading ? Math.round(reading.cents) : null;
+    const target = this._target();
+    if (!reading || !target) {
+      return null;
+    }
+    return Math.round(
+      semitonesFromPitchClass(reading.exactMidi, target.pitchClass) * 100,
+    );
   });
 
-  /** The zone that counts as "Tam" on the live bar: the tolerance, but at most ±25 cents. */
-  readonly inTuneCents = computed(() =>
-    Math.min(25, this._target()?.toleranceCents ?? 25),
-  );
+  /** The zone that counts as "Tam" on the live bar: the chosen tolerance. */
+  readonly inTuneCents = computed(() => this._target()?.toleranceCents ?? 25);
 
   readonly liveTuning = computed((): Tuning | null => {
     const cents = this.liveCents();
@@ -251,6 +279,19 @@ export class SingPanelComponent implements OnDestroy {
     const result = this._result();
     return (
       !!result && result.kind !== 'correct' && !this._state.isQuestionCompleted
+    );
+  });
+
+  /**
+   * "Doğru notayı dinle" is offered only after a wrong attempt was recorded (wrong note, off
+   * pitch), so hearing the answer never leads to a "first try" correct answer.
+   */
+  readonly canHearReference = computed(() => {
+    const kind = this._result()?.kind;
+    return (
+      this.canRetry() &&
+      !!this._target()?.targetLabel &&
+      (kind === 'wrong-note' || kind === 'off-pitch')
     );
   });
 
@@ -279,6 +320,14 @@ export class SingPanelComponent implements OnDestroy {
     this.pitch.stop();
   }
 
+  /** Skips the moment of silence when a constant sound in the room never lets it come. */
+  listenAnyway(): void {
+    if (this._judge?.listenAnyway()) {
+      this._judgePhase.set(this._judge.phase);
+      this._stuckWaiting.set(false);
+    }
+  }
+
   /** Another attempt at the same question. */
   retry(): void {
     const target = this._target();
@@ -286,6 +335,7 @@ export class SingPanelComponent implements OnDestroy {
     this._judge = target ? this._newJudge(target) : null;
     this._result.set(null);
     this._judgePhase.set('blocked');
+    this._stuckWaiting.set(false);
   }
 
   /** Plays the note to sing in a comfortable octave. */
@@ -310,26 +360,41 @@ export class SingPanelComponent implements OnDestroy {
   }
 
   /**
-   * Starts judging from scratch when the question changed. Returns the target.
-   * Call after the settings changed: the question may have been rebuilt (e.g. new labels).
+   * Starts judging from scratch when a new question came. Returns the target.
+   * Call after the settings changed: the same question may have been rebuilt (e.g. new labels);
+   * then a shown result stays.
    * */
   syncWithQuestion(): SingTarget | null {
     const question = this._state.currentQuestion;
+    const serial = this._state.questionSerial();
     const target = this._currentTarget();
-    if (question !== this._judgedQuestion) {
-      const rebuiltSameQuestion =
-        !!question.id && question.id === this._judgedQuestion?.id;
+    if (serial !== this._judgedSerial) {
+      // a new question (its id may be the same as the last one's)
+      this._judgedSerial = serial;
       this._judgedQuestion = question;
       this._target.set(target);
-      if (rebuiltSameQuestion && this._result()) {
-        return target; // keep showing the result (e.g. only the notation changed)
-      }
       this._judge = target ? this._newJudge(target) : null;
       this._result.set(null);
       this._judgePhase.set('blocked');
       this._needsSilence.set(false);
+      this._stuckWaiting.set(false);
+    } else if (question !== this._judgedQuestion) {
+      // the same question, rebuilt by a settings change
+      this._judgedQuestion = question;
+      this._target.set(target);
+      if (!this._result()) {
+        // listen again with the new settings (e.g. the tolerance)
+        this.retry();
+      }
     }
     return target;
+  }
+
+  /** (isQuestionCompleted is also true while a question is loading: it has no answers yet) */
+  private _isQuestionCompleted(): boolean {
+    return (
+      this._state.currentAnswers().length > 0 && this._state.isQuestionCompleted
+    );
   }
 
   private _newJudge(target: SingTarget): SingJudge {
@@ -356,7 +421,7 @@ export class SingPanelComponent implements OnDestroy {
       }
     }
     const judge = this._judge!;
-    if (this._state.isQuestionCompleted) {
+    if (this._isQuestionCompleted()) {
       // e.g. the answer was revealed after a mistake: nothing left to judge
       return;
     }
@@ -367,6 +432,7 @@ export class SingPanelComponent implements OnDestroy {
     );
     this._judgePhase.set(judge.phase);
     this._needsSilence.set(judge.needsSilence);
+    this._stuckWaiting.set(judge.isStuckWaitingForQuiet);
     if (result) {
       this._audibleUntilAtResult = audibleUntil;
       this._result.set(result);

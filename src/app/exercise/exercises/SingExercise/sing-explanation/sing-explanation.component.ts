@@ -9,8 +9,9 @@ import { InfoPanelComponent } from '../../../../shared/components/shared-compone
   template: `
     <app-info-panel>
       <b>Kulaklık takman önerilir.</b> Böylece mikrofon piyanoyu değil yalnızca
-      seni duyar. Kulaklıksız da çalışır: uygulama kendi sesi tamamen bitene
-      kadar bekler ve onu asla senin sesin sanmaz.
+      seni duyar. Kulaklıksız da çalışır: uygulama kendi çaldığı sesi dinlememek
+      için o ses bitene kadar bekler. Yine de kulaklıkla daha güvenilir sonuç
+      alırsın.
     </app-info-panel>
     <p>
       Uygulama mikrofonu yalnızca sesinin ne kadar kalın ya da ince olduğunu

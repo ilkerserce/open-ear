@@ -1,9 +1,15 @@
 import { TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { provideAnswerReportingServiceMock } from 'src/app/services/answer-reporting.service.mock';
+import { PlayerService } from '../../../services/player.service';
+import { Exercise } from '../../exercise-logic';
 import { ExerciseSettings } from '../../exercise-logic/Exercise';
 import { ExerciseTestingModule } from '../../exercise-testing.module';
-import { mockExercise } from '../../mock-exercise';
+import {
+  cadenceToPlayExpectation,
+  mockExercise,
+  mockQuestion,
+} from '../../mock-exercise';
 import { NoteType } from '../../utility/music/notes/NoteType';
 import { noteTypeToNote } from '../../utility/music/notes/noteTypeToNote';
 import { ExerciseStateService } from './exercise-state.service';
@@ -389,5 +395,99 @@ describe('ExerciseStateService', function () {
         ]);
       });
     });
+  });
+  describe('questions answered by singing (answerMode "sing")', () => {
+    function exerciseWith(
+      answerMode: Exercise['answerMode'],
+      handleFinishedAnswering = jasmine.createSpy('handleFinishedAnswering'),
+    ): Exercise<string, ExerciseSettings> {
+      return {
+        ...mockExercise,
+        answerMode,
+        logic: (settings: any) => ({
+          ...mockExercise.logic(settings),
+          // the same id every time (e.g. "Dereceyi Söyle" with one degree in a fixed key)
+          getQuestion: () => ({ ...mockQuestion, id: 'same' }),
+          getQuestionById: (id: string) => ({ ...mockQuestion, id }),
+          isQuestionValid: () => true,
+          handleFinishedAnswering,
+        }),
+      };
+    }
+
+    it('counts every new question (questionSerial), also when its id repeats; a settings change keeps it', fakeAsync(() => {
+      init(exerciseWith('sing'));
+      const serial = exerciseStateService.questionSerial();
+      expect(serial).toBeGreaterThan(0);
+      exerciseStateService.nextQuestion();
+      flush();
+      expect(exerciseStateService.questionSerial()).toBe(serial + 1);
+      expect(exerciseStateService.currentQuestion.id).toBe('same');
+
+      const before = exerciseStateService.currentQuestion;
+      exerciseStateService.updateSettings({
+        globalSettings: exerciseStateService.globalSettings(),
+        exerciseSettings: exerciseStateService.exerciseSettings(),
+      });
+      flush();
+      expect(exerciseStateService.currentQuestion).not.toBe(before); // rebuilt
+      expect(exerciseStateService.questionSerial()).toBe(serial + 1);
+    }));
+
+    it('skipping an unanswered sung question is never rated as known (adaptive mode)', fakeAsync(() => {
+      const handleFinishedAnswering = jasmine.createSpy(
+        'handleFinishedAnswering',
+      );
+      init(exerciseWith('sing', handleFinishedAnswering));
+      handleFinishedAnswering.calls.reset();
+      exerciseStateService.nextQuestion(); // "Sonraki" without singing
+      flush();
+      expect(handleFinishedAnswering).toHaveBeenCalledOnceWith(1);
+
+      handleFinishedAnswering.calls.reset();
+      exerciseStateService.answer('wrong');
+      exerciseStateService.answer('also wrong');
+      exerciseStateService.nextQuestion();
+      flush();
+      expect(handleFinishedAnswering).toHaveBeenCalledOnceWith(2);
+    }));
+
+    it('skipping a button question still counts as "do not show it again" (unchanged)', fakeAsync(() => {
+      const handleFinishedAnswering = jasmine.createSpy(
+        'handleFinishedAnswering',
+      );
+      init(exerciseWith(undefined, handleFinishedAnswering));
+      handleFinishedAnswering.calls.reset();
+      exerciseStateService.nextQuestion();
+      flush();
+      expect(handleFinishedAnswering).toHaveBeenCalledOnceWith(0);
+    }));
+
+    for (const answerMode of ['sing', undefined] as const) {
+      it(`${answerMode === 'sing' ? 'always replays' : 'does not replay'} the cadence when "Kadans çal" is off (${answerMode ?? 'buttons'})`, fakeAsync(() => {
+        init(exerciseWith(answerMode));
+        exerciseStateService.updateSettings({
+          globalSettings: {
+            ...exerciseStateService.globalSettings(),
+            playCadence: false,
+          },
+          exerciseSettings: exerciseStateService.exerciseSettings(),
+        });
+        const play = spyOn(
+          TestBed.inject(PlayerService),
+          'playMultipleParts',
+        ).and.resolveTo();
+        exerciseStateService.playCurrentCadenceAndQuestion();
+        flush();
+        const cadenceWasPlayed = jasmine.arrayContaining([
+          cadenceToPlayExpectation[0],
+        ]);
+        if (answerMode === 'sing') {
+          expect(play).toHaveBeenCalledOnceWith(cadenceWasPlayed);
+        } else {
+          expect(play).not.toHaveBeenCalledWith(cadenceWasPlayed);
+        }
+      }));
+    }
   });
 });

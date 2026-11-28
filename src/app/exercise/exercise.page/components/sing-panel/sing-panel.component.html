@@ -36,7 +36,7 @@
               <ion-icon slot="start" name="mic"></ion-icon>
               Tekrar dene
             </ion-button>
-            @if (target()?.targetLabel) {
+            @if (canHearReference()) {
               <ion-button
                 (click)="playReferenceNote()"
                 fill="outline"
@@ -52,14 +52,24 @@
       </ion-card-content>
     </ion-card>
   } @else {
+    <!-- not a live region: it changes several times per attempt (results are announced) -->
     <div
       class="prompt"
       [class.go]="phase() === 'ready'"
       data-test="sing-prompt"
-      aria-live="polite"
     >
       {{ prompt() }}
     </div>
+    @if (phase() === "stuck-waiting") {
+      <ion-button
+        (click)="listenAnyway()"
+        fill="outline"
+        data-test="sing-listen-anyway"
+      >
+        <ion-icon slot="start" name="mic"></ion-icon>
+        Yine de dinle
+      </ion-button>
+    }
   }
 
   @if (pitch.isListening() && !resultView()) {
@@ -83,6 +93,7 @@
       <app-pitch-meter
         [cents]="liveCents()"
         [inTuneCents]="inTuneCents()"
+        [rangeCents]="liveRangeCents"
       ></app-pitch-meter>
     </div>
   }

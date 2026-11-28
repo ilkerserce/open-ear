@@ -357,6 +357,92 @@ describe('Söyle on the exercise page (SingPanelComponent)', () => {
     expect(text('sing-result-title')).toBe('Farklı bir derece söyledin: Sol');
     expect(query('sing-reference')).not.toBeNull(); // "Doğru notayı dinle"
   });
+  function clickNext() {
+    (
+      el().querySelectorAll(
+        '.exercise__actions-container ion-button',
+      )[1] as HTMLElement
+    ).click();
+  }
+
+  it('a new question with the same id (one degree in a fixed key) is judged again, not stuck on the old result', async () => {
+    await setUp(singDegreeExercise, { key: 'C', includedAnswers: ['Mi'] });
+    await openMic();
+    emit(400, null);
+    emit(700, 52);
+    expect(text('sing-result-title')).toBe('Doğru!');
+    const id = state.currentQuestion.id;
+    clickNext();
+    await settle();
+    expect(state.currentQuestion.id).toBe(id); // the same id again
+    expect(query('sing-result')).toBeNull();
+    player.audibleUntil = time; // the cadence was played
+    emit(400 + 400, null);
+    expect(text('sing-prompt')).toBe('Şimdi söyle!');
+    emit(700, 64);
+    expect(text('sing-result-title')).toBe('Doğru!');
+    expect(progress.recordQuestionAnswered).toHaveBeenCalledTimes(2);
+    expect(
+      (progress.recordQuestionAnswered as jasmine.Spy).calls.allArgs(),
+    ).toEqual([
+      ['singDegree', true],
+      ['singDegree', true],
+    ]);
+  });
+
+  it('"Doğru notayı dinle" is offered only after a wrong attempt, never after silence', async () => {
+    await setUp(singDegreeExercise, { key: 'C', includedAnswers: ['Mi'] });
+    await openMic();
+    emit(9000, null);
+    expect(text('sing-result-title')).toBe('Ses duyulmadı');
+    expect(query('sing-retry')).not.toBeNull();
+    expect(query('sing-reference')).toBeNull();
+    query('sing-retry')!.click();
+    fixture.detectChanges();
+    emit(400, null);
+    emit(300, 52); // too short
+    emit(800, null);
+    expect(text('sing-result-title')).toBe('Ses çok kısa duyuldu');
+    expect(query('sing-reference')).toBeNull();
+    expect(progress.recordWrongAttempt).not.toHaveBeenCalled();
+  });
+
+  it('the live bar shows the distance to the TARGET with the chosen tolerance as "Tam"', async () => {
+    await setUp(singBackExercise, { singTolerance: 'medium' });
+    await openMic();
+    emit(400, null);
+    const pc = target().pitchClass;
+    const word = () =>
+      el().querySelector('app-pitch-meter .meter-words .active')?.textContent ??
+      null;
+    emit(160, 48 + pc + 0.4); // 40 cents sharp: outside ±30
+    expect(word()).toBe('Tiz');
+    emit(160, 48 + pc + 0.2);
+    expect(word()).toBe('Tam');
+    emit(160, 48 + pc - 0.45);
+    expect(word()).toBe('Pes');
+  });
+
+  it('under a constant sound in the room it offers "Yine de dinle", which still waits for the app sound', async () => {
+    await setUp(singBackExercise);
+    await openMic();
+    emit(5600, 43); // a G2 hum that never stops
+    expect(text('sing-prompt')).toContain('Ortamda sürekli bir ses var');
+    expect(query('sing-listen-anyway')).not.toBeNull();
+    query('sing-listen-anyway')!.click();
+    fixture.detectChanges();
+    expect(text('sing-prompt')).toBe('Şimdi söyle!');
+    emit(800, 48 + target().pitchClass);
+    expect(text('sing-result-title')).toBe('Doğru!');
+  });
+
+  it('announces results to screen readers, not every prompt change', async () => {
+    await setUp(singBackExercise);
+    await openMic();
+    expect(query('sing-prompt')!.getAttribute('aria-live')).toBeNull();
+    emit(9000, null);
+    expect(query('sing-result')!.getAttribute('aria-live')).toBe('polite');
+  });
 });
 
 describe('describeSingResult', () => {
