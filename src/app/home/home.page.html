@@ -20,6 +20,18 @@
 
 <ion-content [fullscreen]="true">
   <ion-list>
+    <ion-item [routerLink]="'/ilerleme'" detail="true" lines="full">
+      <ion-icon
+        slot="start"
+        name="stats-chart-outline"
+        color="primary"
+        aria-hidden="true"
+      ></ion-icon>
+      <ion-label>
+        <h2>İlerleme</h2>
+        <p>Günlük çalışmanı, serini ve gelişimini gör</p>
+      </ion-label>
+    </ion-item>
     @for (exercise of exerciseList; track exercise) {
     <app-exercise-summary [exercise]="exercise"></app-exercise-summary>
     }

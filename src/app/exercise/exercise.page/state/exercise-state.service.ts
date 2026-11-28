@@ -15,6 +15,7 @@ import { AnswerReportingService } from '../../../services/answer-reporting.servi
 import { DronePlayerService } from '../../../services/drone-player.service';
 import { ExerciseSettingsDataService } from '../../../services/exercise-settings-data.service';
 import { PartToPlay, PlayerService } from '../../../services/player.service';
+import { ProgressService } from '../../../progress/progress.service';
 import { YouTubePlayerService } from '../../../services/you-tube-player.service';
 import { listenToChanges } from '../../../shared/ts-utility/rxjs/listen-to-changes';
 import Exercise, {
@@ -66,6 +67,7 @@ export class ExerciseStateService<
   private readonly _dronePlayer = inject(DronePlayerService);
   private readonly _exerciseSettingsData = inject(ExerciseSettingsDataService);
   private readonly _answerReporting = inject(AnswerReportingService);
+  private readonly _progress = inject(ProgressService);
 
   readonly exercise = this._exerciseService.getExercise<GAnswer, GSettings>(
     this._activatedRoute.snapshot.params['id']!,
@@ -222,7 +224,15 @@ export class ExerciseStateService<
     );
   })();
 
-  answer(answer: GAnswer, answerIndex: number = this._currentSegmentToAnswer) {
+  /**
+   * @param countInProgress false when the answer is given automatically
+   * ("answer automatically" setting), so it is not recorded in the progress stats.
+   */
+  answer(
+    answer: GAnswer,
+    answerIndex: number = this._currentSegmentToAnswer,
+    countInProgress: boolean = true,
+  ) {
     const currentSegment = this._currentQuestion.segments[answerIndex];
     this._currentAnswers.update((currentAnswers) =>
       _.cloneDeep(currentAnswers),
@@ -242,6 +252,9 @@ export class ExerciseStateService<
     });
 
     if (!isRight) {
+      if (countInProgress) {
+        this._progress.recordWrongAttempt(this.exercise.id);
+      }
       this._mistakesCounter.update((value) => ++value);
       this._currentAnswers.update((currentAnswers) => {
         currentAnswers[answerIndex].wasWrong = true;
@@ -262,6 +275,12 @@ export class ExerciseStateService<
       this._totalQuestions.update((v) => ++v);
       if (!this._currentAnswers()[answerIndex].wasWrong) {
         this._totalCorrectAnswers.update((v) => ++v);
+      }
+      if (countInProgress) {
+        this._progress.recordQuestionAnswered(
+          this.exercise.id,
+          !this._currentAnswers()[answerIndex].wasWrong,
+        );
       }
       this._currentAnswers.update((currentAnswers) => {
         currentAnswers[answerIndex].answer = rightAnswer;
@@ -382,12 +401,17 @@ export class ExerciseStateService<
         this.answer(
           this._currentQuestion.segments[this._currentSegmentToAnswer]
             .rightAnswer,
+          undefined,
+          false,
         );
       }
     }
   }
 
   async nextQuestion() {
+    if (!this._globalSettings().answerQuestionAutomatically) {
+      this._progress.recordActivity(this.exercise.id);
+    }
     if (!!this._currentQuestion && !this._areAllSegmentsAnswered) {
       try {
         this.exerciseLogic().handleFinishedAnswering?.(0); // skip means we don't want to see it again (probably)
