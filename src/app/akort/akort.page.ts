@@ -1,11 +1,12 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, computed, inject } from '@angular/core';
 import { Config, IonicModule } from '@ionic/angular';
-import { TuningStatus, tuningStatus } from '../services/pitch/note-naming';
 import {
-  MicErrorKind,
-  PitchDetectionService,
-} from '../services/pitch/pitch-detection.service';
+  MicErrorTextOptions,
+  getMicErrorText,
+} from '../services/pitch/mic-error-text';
+import { TuningStatus, tuningStatus } from '../services/pitch/note-naming';
+import { PitchDetectionService } from '../services/pitch/pitch-detection.service';
 import {
   SelfTestNoteResult,
   TunerSelfTestService,
@@ -17,63 +18,10 @@ const STATUS_TEXT: Record<TuningStatus, { label: string; hint: string }> = {
   sharp: { label: 'Tiz', hint: 'Ses biraz yüksek' },
 };
 
-const MIC_ERROR_TEXT: Record<MicErrorKind, { title: string; body: string[] }> =
-  {
-    denied: {
-      title: 'Mikrofon izni verilmedi',
-      body: [
-        'Akort aleti sesi duyabilmek için mikrofona ihtiyaç duyar. Ses kaydedilmez ve hiçbir yere gönderilmez.',
-        'İzni tarayıcının site ayarlarından verebilirsin: adres çubuğundaki kilit ya da ayar simgesine dokun, Mikrofon için "İzin ver"i seç ve sayfayı yenile.',
-        'iPhone\'da: Ayarlar > Safari > Mikrofon bölümünden "Sor" ya da "İzin Ver"i seç, sonra sayfayı yenile.',
-      ],
-    },
-    unsupported: {
-      title: 'Bu tarayıcı mikrofonu desteklemiyor',
-      body: [
-        "Telefonunda Chrome'un ya da Safari'nin güncel sürümüyle açmayı dene.",
-      ],
-    },
-    insecure: {
-      title: 'Mikrofon bu adreste kullanılamıyor',
-      body: [
-        'Tarayıcılar mikrofonu yalnızca güvenli (https:// ile başlayan) adreslerde açar. Uygulamayı https:// ile başlayan adresinden aç.',
-      ],
-    },
-    'no-device': {
-      title: 'Mikrofon bulunamadı',
-      body: [
-        'Cihazında çalışan bir mikrofon olduğundan emin ol ve tekrar dene.',
-      ],
-    },
-    busy: {
-      title: 'Mikrofon açılamadı',
-      body: [
-        'Başka bir uygulama (örneğin bir arama ya da ses kaydı) mikrofonu kullanıyor olabilir. Onu kapatıp tekrar dene.',
-      ],
-    },
-    'audio-blocked': {
-      title: 'Ses sistemi başlatılamadı',
-      body: [
-        "Başlat'a tekrar dokun. Bir arama sürüyorsa ya da başka bir uygulama sesi kullanıyorsa önce onu kapat.",
-      ],
-    },
-    interrupted: {
-      title: 'Dinleme durdu',
-      body: [
-        "Uygulamadan çıkıldığı ya da ses kesildiği için mikrofon kapatıldı. Devam etmek için Başlat'a dokun.",
-      ],
-    },
-    disconnected: {
-      title: 'Mikrofon bağlantısı kesildi',
-      body: [
-        "Mikrofon artık kullanılamıyor (örneğin kulaklık çıkarıldı). Başlat'a tekrar dokun.",
-      ],
-    },
-    unknown: {
-      title: 'Mikrofon açılamadı',
-      body: ['Sayfayı yenileyip tekrar dene.'],
-    },
-  };
+const MIC_ERROR_OPTIONS: MicErrorTextOptions = {
+  purpose: 'Akort aleti sesi duyabilmek için mikrofona ihtiyaç duyar.',
+  tapStart: "Başlat'a",
+};
 
 /** "+12", "−7", "0" */
 function formatCents(cents: number): string {
@@ -141,7 +89,7 @@ export class AkortPage implements OnDestroy {
   });
   readonly micError = computed(() => {
     const error = this.pitch.error();
-    return error ? MIC_ERROR_TEXT[error] : null;
+    return error ? getMicErrorText(error, MIC_ERROR_OPTIONS) : null;
   });
   readonly selfTestSummary = computed(() => {
     switch (this.selfTest.state()) {

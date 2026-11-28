@@ -17,6 +17,11 @@ import {
 
 const DEFAULT_VELOCITY: number = 0.7;
 const DEFAULT_INSTRUMENT_NAME: InstrumentName = 'piano';
+/**
+ * How long a sampled note keeps sounding after its duration (the Sampler's release, see
+ * _loadInstrument). Synthesized instruments release faster.
+ * */
+export const NOTE_RELEASE_SECONDS = 1;
 
 // @ts-ignore
 const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -104,6 +109,10 @@ export class PlayerService {
   private _onAllPartsFinished$ = new Subject<void>();
   // used for debugging
   private _lastPlayed: PartToPlay[] | null = null;
+  /** playPart / playMultipleParts calls that have not finished yet */
+  private _activePlaybacks = 0;
+  /** performance.now() (ms) until which the notes triggered so far may be audible */
+  private _audibleUntil = 0;
 
   get bpm(): number {
     return Tone.getTransport().bpm.value;
@@ -115,6 +124,16 @@ export class PlayerService {
 
   get isReady(): boolean {
     return this._isReady;
+  }
+
+  /**
+   * performance.now() time (ms) until which sound played by this service may still come out of the
+   * speaker: Infinity while anything is scheduled or playing; afterwards the end of the last
+   * triggered note including its release and the output latency the browser reports.
+   * Used by the "Söyle" exercises so the app never judges its own sound as the user's voice.
+   * */
+  getAudibleUntil(): number {
+    return this._activePlaybacks > 0 ? Infinity : this._audibleUntil;
   }
 
   async init() {
@@ -156,15 +175,53 @@ export class PlayerService {
     noteEventList: NoteEvent[],
     instrumentName?: PlayableInstrumentName,
   ): Promise<void> {
-    this.stopAndClearQueue();
-    await (
-      await this._playPart(noteEventList, instrumentName)
-    ).onPartFinishedPromise;
-    this._onAllPartsFinished$.next();
-    this._currentlyPlaying.clear();
+    this._activePlaybacks++;
+    try {
+      this.stopAndClearQueue();
+      await (
+        await this._playPart(noteEventList, instrumentName)
+      ).onPartFinishedPromise;
+      this._onAllPartsFinished$.next();
+      this._currentlyPlaying.clear();
+    } finally {
+      this._playbackFinished();
+    }
   }
 
   async playMultipleParts(parts: PartToPlay[]): Promise<void> {
+    this._activePlaybacks++;
+    try {
+      await this._playMultipleParts(parts);
+    } finally {
+      this._playbackFinished();
+    }
+  }
+
+  private _playbackFinished(): void {
+    this._activePlaybacks--;
+    this._audibleUntil = Math.max(this._audibleUntil, performance.now());
+  }
+
+  /**
+   * Called when a note is handed to the audio system (Tone.js does this ~0.1 s ahead of `time`).
+   * */
+  private _noteTriggered(time: Seconds, durationSeconds: Seconds): void {
+    const rawContext = Tone.getContext().rawContext as Partial<AudioContext>;
+    const outputLatency =
+      rawContext.outputLatency || rawContext.baseLatency || 0;
+    const secondsFromNow =
+      time -
+      (rawContext.currentTime ?? 0) +
+      durationSeconds +
+      NOTE_RELEASE_SECONDS +
+      outputLatency;
+    this._audibleUntil = Math.max(
+      this._audibleUntil,
+      performance.now() + Math.max(0, secondsFromNow) * 1000,
+    );
+  }
+
+  private async _playMultipleParts(parts: PartToPlay[]): Promise<void> {
     this._lastPlayed = parts;
 
     // stop previous playMultipleParts if exists
@@ -309,6 +366,14 @@ export class PlayerService {
     startTimeInSeconds: number = 0,
     bpm?: number,
   ): Promise<PlayPartResponse> {
+    if (!noteEventList.length) {
+      // nothing to play (e.g. a "Söyle" question that only shows a scale degree)
+      return {
+        expectedFinishTimeInSeconds: startTimeInSeconds,
+        onPartFinishedPromise: Promise.resolve(),
+      };
+    }
+
     const instrument = await this._loadInstrument(instrumentName);
 
     const lastBpm = this.bpm;
@@ -335,6 +400,7 @@ export class PlayerService {
 
     const currentlyPlaying = new Tone.Part<Required<NoteEvent>>(
       (time, noteEvent: Required<NoteEvent>) => {
+        this._noteTriggered(time, Tone.Time(noteEvent.duration).toSeconds());
         instrument.triggerAttackRelease(
           noteEvent.notes,
           noteEvent.duration,

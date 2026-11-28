@@ -30,4 +30,11 @@ export class PlayerMockService implements PublicMembers<PlayerService> {
   get lastPlayed(): PartToPlay[] | null {
     return null;
   }
+
+  /** Nothing is ever audible unless a spec sets this. */
+  audibleUntil = 0;
+
+  getAudibleUntil(): number {
+    return this.audibleUntil;
+  }
 }

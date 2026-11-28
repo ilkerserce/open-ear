@@ -1,0 +1,33 @@
+<div
+  class="meter"
+  [class.in-tune]="tuning() === 'in-tune'"
+  [attr.aria-valuenow]="roundedCents()"
+  role="meter"
+  aria-label="Sapma (sent)"
+  aria-valuemin="-50"
+  aria-valuemax="50"
+  data-test="pitch-meter"
+>
+  <div class="meter-track">
+    <div
+      class="in-tune-zone"
+      [style.left.%]="50 - inTuneCents()"
+      [style.width.%]="2 * inTuneCents()"
+    ></div>
+    <div class="tick" style="left: 0%"></div>
+    <div class="tick" style="left: 25%"></div>
+    <div class="tick center" style="left: 50%"></div>
+    <div class="tick" style="left: 75%"></div>
+    <div class="tick" style="left: 100%"></div>
+    <div
+      class="needle"
+      [class.hidden]="cents() === null"
+      [style.left.%]="needlePercent()"
+    ></div>
+  </div>
+  <div class="meter-words">
+    <span [class.active]="tuning() === 'flat'">Pes</span>
+    <span [class.active]="tuning() === 'in-tune'">Tam</span>
+    <span [class.active]="tuning() === 'sharp'">Tiz</span>
+  </div>
+</div>
