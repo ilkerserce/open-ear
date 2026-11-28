@@ -451,6 +451,7 @@ export class ExerciseStateService<
     this._globalSettings.set(settings.globalSettings);
     this._exerciseSettings.set(settings.exerciseSettings);
     this._message.set(null);
+    this._progress.restartTiming(); // time spent in the settings is not practice
     // if an exercise does not implement isQuestionValid,
     // the learn mode can't know which answers are valid,
     // so we have to clear all of them
@@ -459,7 +460,6 @@ export class ExerciseStateService<
     }
 
     if (!this.exerciseLogic().isQuestionValid?.(this._currentQuestion)) {
-      this._progress.restartTiming(); // time spent in the settings is not practice
       this.nextQuestion();
     }
   }

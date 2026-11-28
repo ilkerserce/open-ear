@@ -12,7 +12,7 @@ import {
   FLUSH_DELAY_MS,
   FLUSH_RETRY_MS,
   IDLE_GAP_CAP_MS,
-  PROGRESS_BACKUP_KEY_PREFIX,
+  PROGRESS_BACKUP_KEY,
   PROGRESS_STORAGE_KEY,
   ProgressData,
   StoredExerciseDay,
@@ -85,8 +85,9 @@ export interface ExerciseTrend {
  * - Fark, kısa bir gecikmeyle (ve sekme gizlenirken/kapanırken) diske yazılır:
  *   kilit altında diski YENİDEN okur, farkı üstüne ekler, geri yazar. Böylece
  *   başka sekmelerin yazdıkları ezilmez ve hiçbir artış kaybolmaz.
- * - Diskte tanınmayan bir değer varsa ezilmeden önce yedeklenir; okuma/yazma
- *   hatasında fark bellekte tutulur ve sonra yeniden denenir.
+ * - Diskte daha yeni bir sürümün verisi (version > 1) varsa hiç yazılmaz; açıkça
+ *   bozuk bir değer ezilmeden önce 'progressStatsBackup' anahtarına yedeklenir.
+ *   Okuma/yazma hatasında fark bellekte tutulur ve sonra yeniden denenir.
  */
 @Injectable({
   providedIn: 'root',
@@ -101,6 +102,9 @@ export class ProgressService implements OnDestroy {
   private _pending: ProgressData = emptyProgressData();
   private _flushTimer: ReturnType<typeof setTimeout> | null = null;
   private _queue: Promise<unknown> = Promise.resolve();
+  /** Her sıfırlamada artar; süren bir yazma başarısız olursa eski farkı geri koymasın diye. */
+  private _resetGeneration = 0;
+  private _loggedNewerFormat = false;
 
   // Etkileşim zamanı takibi (yalnızca bellekte)
   private _lastInteractionAt: number | null = null;
@@ -184,6 +188,7 @@ export class ProgressService implements OnDestroy {
   reset(): Promise<void> {
     this.restartTiming();
     this._clearTimer();
+    this._resetGeneration++;
     this._pending = emptyProgressData();
     return this._run(() =>
       this._lock(async () => {
@@ -354,7 +359,7 @@ export class ProgressService implements OnDestroy {
         const parsed = parseStoredProgress(
           await this._storage.get(PROGRESS_STORAGE_KEY),
         );
-        if (parsed.kind !== 'unrecognized') {
+        if (parsed.kind === 'ok' || parsed.kind === 'empty') {
           base = parsed.data;
         }
       } catch (e) {
@@ -391,19 +396,29 @@ export class ProgressService implements OnDestroy {
       return;
     }
     const delta = this._pending;
+    const generation = this._resetGeneration;
     this._pending = emptyProgressData();
+    // Başarısızlıkta fark geri konur; ama arada sıfırlama yapıldıysa atılır.
+    const restoreDelta = () => {
+      if (generation === this._resetGeneration) {
+        mergeProgress(this._pending, delta);
+      }
+    };
     try {
-      await this._lock(async () => {
+      const written = await this._lock(async () => {
         const raw = await this._storage.get(PROGRESS_STORAGE_KEY);
         const parsed = parseStoredProgress(raw);
         let base: ProgressData;
-        if (parsed.kind === 'unrecognized') {
-          // Tanınmayan veriyi (örn. daha yeni bir sürümünkini) ezmeden önce yedekle.
-          // Yedek yazılamazsa hata fırlar ve hiçbir şey ezilmez.
-          await this._storage.set(
-            `${PROGRESS_BACKUP_KEY_PREFIX}${this._now().getTime()}`,
-            raw,
-          );
+        if (parsed.kind === 'newer') {
+          // Daha yeni bir sürümün verisi: asla ezme, yazma.
+          return false;
+        } else if (parsed.kind === 'corrupt') {
+          // Açıkça bozuk değer: tek sabit anahtara yedekle (var olan yedeğin
+          // üzerine yazma), sonra değiştir. Yedek yazılamazsa hiçbir şey ezilmez.
+          const existingBackup = await this._storage.get(PROGRESS_BACKUP_KEY);
+          if (existingBackup === null || existingBackup === undefined) {
+            await this._storage.set(PROGRESS_BACKUP_KEY, raw);
+          }
           base = emptyProgressData();
         } else {
           base = parsed.data;
@@ -411,12 +426,25 @@ export class ProgressService implements OnDestroy {
         mergeProgress(base, delta);
         pruneOldDays(base, toDayKey(this._now()));
         await this._storage.set(PROGRESS_STORAGE_KEY, base);
+        return true;
       });
+      if (!written) {
+        // Kayıtlar bellekte kalır; sürekli yeniden deneme yok (bir sonraki
+        // kayıtta/sekme gizlenince yeniden bakılır).
+        restoreDelta();
+        if (!this._loggedNewerFormat) {
+          this._loggedNewerFormat = true;
+          console.warn(
+            'İlerleme verisi daha yeni bir sürümün biçiminde; üzerine yazılmıyor.',
+          );
+        }
+      }
     } catch (e) {
-      // Fark kaybolmasın: geri koy ve sonra yeniden dene.
       console.error('İlerleme kaydedilemedi', e);
-      mergeProgress(this._pending, delta);
-      this._scheduleFlush(FLUSH_RETRY_MS);
+      restoreDelta();
+      if (generation === this._resetGeneration) {
+        this._scheduleFlush(FLUSH_RETRY_MS);
+      }
     }
   }
 

@@ -5,7 +5,7 @@ import {
   FLUSH_DELAY_MS,
   FLUSH_RETRY_MS,
   IDLE_GAP_CAP_MS,
-  PROGRESS_BACKUP_KEY_PREFIX,
+  PROGRESS_BACKUP_KEY,
   PROGRESS_STORAGE_KEY,
 } from './progress.model';
 import {
@@ -419,46 +419,130 @@ describe(ProgressService.name, () => {
   });
 
   describe('never overwriting data it cannot read', () => {
-    it('backs up an unrecognized (e.g. newer version) value before replacing it', async () => {
+    it('never writes over data from a newer version, keeps records in memory, logs once', fakeAsync(() => {
+      const warnSpy = spyOn(console, 'warn');
+      const errorSpy = spyOn(console, 'error');
       const future = { version: 2, days: { x: 1 }, extra: 'new format' };
-      await storage.set(PROGRESS_STORAGE_KEY, future);
+      storage.map.set(PROGRESS_STORAGE_KEY, JSON.stringify(future));
+      const setSpy = spyOn(storage, 'set').and.callThrough();
+
       service.recordQuestionAnswered('a', true);
-      // queries treat it as empty plus the new records, without writing anything
-      expect((await service.getExerciseStats('a')).questions).toBe(1);
+      tick(FLUSH_DELAY_MS);
+      flushMicrotasks();
+      service.recordQuestionAnswered('a', true);
+      tick(FLUSH_DELAY_MS);
+      flushMicrotasks();
+      // no endless retries
+      tick(10 * FLUSH_RETRY_MS);
+      flushMicrotasks();
+
+      expect(setSpy).not.toHaveBeenCalled();
       expect(JSON.parse(storage.map.get(PROGRESS_STORAGE_KEY)!)).toEqual(
         future,
       );
+      expect(storage.map.has(PROGRESS_BACKUP_KEY)).toBeFalse();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(errorSpy).not.toHaveBeenCalled();
+      // the records are still visible through the query API
+      let questions = -1;
+      service.getExerciseStats('a').then((s) => (questions = s.questions));
+      flushMicrotasks();
+      expect(questions).toBe(2);
+    }));
 
+    it('backs up clearly corrupt data once, then replaces it', async () => {
+      const corrupt = { nonsense: true };
+      await storage.set(PROGRESS_STORAGE_KEY, corrupt);
+      service.recordQuestionAnswered('a', true);
       await service.flush();
 
-      const backupKeys = [...storage.map.keys()].filter((k) =>
-        k.startsWith(PROGRESS_BACKUP_KEY_PREFIX),
+      expect(JSON.parse(storage.map.get(PROGRESS_BACKUP_KEY)!)).toEqual(
+        corrupt,
       );
-      expect(backupKeys.length).toBe(1);
-      expect(JSON.parse(storage.map.get(backupKeys[0])!)).toEqual(future);
+      expect(JSON.parse(storage.map.get(PROGRESS_STORAGE_KEY)!).version).toBe(
+        1,
+      );
+      expect(
+        (await create().getExerciseStats('a')).questions,
+      ).toBe(1);
+    });
+
+    it('treats a non-object value as corrupt', async () => {
+      await storage.set(PROGRESS_STORAGE_KEY, 'garbage');
+      service.recordQuestionAnswered('a', true);
+      await service.flush();
+      expect(JSON.parse(storage.map.get(PROGRESS_BACKUP_KEY)!)).toBe(
+        'garbage',
+      );
+    });
+
+    it('does not overwrite an existing backup', async () => {
+      await storage.set(PROGRESS_BACKUP_KEY, { older: 'backup' });
+      await storage.set(PROGRESS_STORAGE_KEY, { nonsense: true });
+      service.recordQuestionAnswered('a', true);
+      await service.flush();
+      expect(JSON.parse(storage.map.get(PROGRESS_BACKUP_KEY)!)).toEqual({
+        older: 'backup',
+      });
       expect(JSON.parse(storage.map.get(PROGRESS_STORAGE_KEY)!).version).toBe(
         1,
       );
     });
 
-    it('leaves the unrecognized value untouched if the backup cannot be written', async () => {
+    it('leaves corrupt data untouched if the backup cannot be written, and makes no repeated backups on retry', fakeAsync(() => {
       spyOn(console, 'error');
-      const future = { version: 2, days: {} };
-      await storage.set(PROGRESS_STORAGE_KEY, future);
+      const corrupt = { nonsense: true };
+      storage.map.set(PROGRESS_STORAGE_KEY, JSON.stringify(corrupt));
       const originalSet = storage.set.bind(storage);
-      spyOn(storage, 'set').and.callFake((key: string, value: any) =>
-        key.startsWith(PROGRESS_BACKUP_KEY_PREFIX)
-          ? Promise.reject(new Error('quota'))
+      let backupFails = true;
+      const setSpy = spyOn(storage, 'set').and.callFake(
+        (key: string, value: any) =>
+          key === PROGRESS_BACKUP_KEY && backupFails
+            ? Promise.reject(new Error('quota'))
+            : originalSet(key, value),
+      );
+
+      const backupWriteCount = () =>
+        setSpy.calls.allArgs().filter(([key]) => key === PROGRESS_BACKUP_KEY)
+          .length;
+
+      service.recordQuestionAnswered('a', true);
+      tick(FLUSH_DELAY_MS);
+      flushMicrotasks();
+      expect(JSON.parse(storage.map.get(PROGRESS_STORAGE_KEY)!)).toEqual(
+        corrupt,
+      );
+      expect(backupWriteCount()).toBe(1);
+
+      // backup works now: it is written once; the main write then fails twice
+      // (retries) without creating further backups
+      backupFails = false;
+      let mainFails = true;
+      setSpy.and.callFake((key: string, value: any) =>
+        key === PROGRESS_STORAGE_KEY && mainFails
+          ? Promise.reject(new Error('disk'))
           : originalSet(key, value),
       );
-      service.recordQuestionAnswered('a', true);
-      await service.flush();
-      expect(JSON.parse(storage.map.get(PROGRESS_STORAGE_KEY)!)).toEqual(
-        future,
+      tick(FLUSH_RETRY_MS);
+      flushMicrotasks();
+      tick(FLUSH_RETRY_MS);
+      flushMicrotasks();
+      // 1 failed attempt + 1 successful write, nothing more
+      expect(backupWriteCount()).toBe(2);
+
+      mainFails = false;
+      tick(FLUSH_RETRY_MS);
+      flushMicrotasks();
+      expect(backupWriteCount()).toBe(2);
+      expect(JSON.parse(storage.map.get(PROGRESS_BACKUP_KEY)!)).toEqual(
+        corrupt,
       );
-      // the record is kept in memory
-      expect((await service.getExerciseStats('a')).questions).toBe(1);
-    });
+      expect(
+        JSON.parse(storage.map.get(PROGRESS_STORAGE_KEY)!).days['2024-05-10'][
+          'a'
+        ].questions,
+      ).toBe(1);
+    }));
 
     it('does not overwrite history when reading fails, and retries later', fakeAsync(() => {
       spyOn(console, 'error');
@@ -508,9 +592,7 @@ describe(ProgressService.name, () => {
       service.recordQuestionAnswered('a', true);
       await service.flush();
       expect(
-        [...storage.map.keys()].filter((k) =>
-          k.startsWith(PROGRESS_BACKUP_KEY_PREFIX),
-        ),
+        [...storage.map.keys()].filter((k) => k === PROGRESS_BACKUP_KEY),
       ).toEqual([]);
       expect(await create().hasAnyData()).toBeTrue();
     });
@@ -522,6 +604,30 @@ describe(ProgressService.name, () => {
   });
 
   describe('reset', () => {
+    it('is not undone by a flush that was in flight and then failed', async () => {
+      spyOn(console, 'error');
+      service.recordQuestionAnswered('a', true);
+      let rejectWrite: (e: Error) => void = () => {};
+      const originalSet = storage.set.bind(storage);
+      let first = true;
+      spyOn(storage, 'set').and.callFake((key: string, value: any) => {
+        if (first) {
+          first = false;
+          return new Promise((_, reject) => (rejectWrite = reject));
+        }
+        return originalSet(key, value);
+      });
+
+      const flushing = service.flush();
+      await new Promise((resolve) => setTimeout(resolve, 20)); // write is in flight
+      const resetting = service.reset();
+      rejectWrite(new Error('disk full'));
+      await Promise.all([flushing, resetting]);
+
+      expect(await service.hasAnyData()).toBeFalse();
+      expect(await create().hasAnyData()).toBeFalse();
+    });
+
     it('removes everything, also from storage and pending records', async () => {
       service.recordQuestionAnswered('a', true);
       await service.flush();

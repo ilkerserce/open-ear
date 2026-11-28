@@ -20,13 +20,13 @@ describe('progress recording from the exercise flow', () => {
   let storage: InMemoryStorage;
   let nowMs: number;
 
-  function init() {
+  function init(exercise = mockExercise) {
     storage = new InMemoryStorage();
     nowMs = new Date(2024, 5, 10, 12, 0, 0).getTime();
     TestBed.configureTestingModule({
       imports: [
         RouterTestingModule,
-        ExerciseTestingModule.withMockExercise(mockExercise),
+        ExerciseTestingModule.withMockExercise(exercise),
       ],
       providers: [
         ExerciseStateService,
@@ -166,6 +166,24 @@ describe('progress recording from the exercise flow', () => {
     state.answer('Answer 1');
 
     expect(stats().practiceMs).toBe(5_000);
+  }));
+
+  it('does not count time spent in the settings when the question stays valid', fakeAsync(() => {
+    init({
+      ...mockExercise,
+      logic: (settings: any) => ({
+        ...mockExercise.logic(settings),
+        isQuestionValid: () => true,
+      }),
+    });
+    state.answer('Answer 1');
+    nowMs += 50_000; // sitting in the settings modal
+    setAutoAnswer(false); // question is still valid: no new question is asked
+    nowMs += 5_000;
+    state.answer('Answer 2');
+
+    expect(stats().questions).toBe(2);
+    expect(stats().practiceMs).toBe(0);
   }));
 
   it('does not count time before entering the exercise', fakeAsync(() => {

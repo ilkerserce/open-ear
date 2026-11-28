@@ -222,13 +222,15 @@ describe('progress model', () => {
       expect(parseStoredProgress(undefined).kind).toBe('empty');
       expect(parseStoredProgress(null).kind).toBe('empty');
       expect(parseStoredProgress({ version: 1, days: {} }).kind).toBe('ok');
-      expect(parseStoredProgress({ version: 2, days: {} }).kind).toBe(
-        'unrecognized',
-      );
-      expect(parseStoredProgress('garbage').kind).toBe('unrecognized');
-      expect(parseStoredProgress({ version: 1 }).kind).toBe('unrecognized');
+      expect(parseStoredProgress({ version: 2, days: {} }).kind).toBe('newer');
+      expect(parseStoredProgress({ version: 7.5 }).kind).toBe('newer');
+      expect(parseStoredProgress('garbage').kind).toBe('corrupt');
+      expect(parseStoredProgress({ nonsense: true }).kind).toBe('corrupt');
+      expect(parseStoredProgress({ version: '2' }).kind).toBe('corrupt');
+      expect(parseStoredProgress({ version: 0, days: {} }).kind).toBe('corrupt');
+      expect(parseStoredProgress({ version: 1 }).kind).toBe('corrupt');
       expect(parseStoredProgress({ version: 1, days: [] }).kind).toBe(
-        'unrecognized',
+        'corrupt',
       );
     });
   });

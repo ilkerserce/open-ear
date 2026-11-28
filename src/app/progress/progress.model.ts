@@ -5,8 +5,11 @@
 
 export const PROGRESS_STORAGE_KEY = 'progressStats';
 
-/** Tanınmayan bir değer ezilmeden önce buraya (sonuna zaman damgası eklenerek) kopyalanır. */
-export const PROGRESS_BACKUP_KEY_PREFIX = 'progressStatsBackup-';
+/**
+ * Açıkça bozuk bir değer ezilmeden önce buraya kopyalanır. Tek sabit anahtar:
+ * zaten bir yedek varsa üzerine yazılmaz.
+ */
+export const PROGRESS_BACKUP_KEY = 'progressStatsBackup';
 
 /** Yazmalar bu süre içinde toplanıp diske tek seferde yazılır. */
 export const FLUSH_DELAY_MS = 1500;
@@ -264,14 +267,23 @@ export function isProgressEmpty(data: ProgressData): boolean {
 export type ParsedStored =
   | { kind: 'empty'; data: ProgressData }
   | { kind: 'ok'; data: ProgressData }
-  /** Değer var ama tanınmıyor (örn. gelecekteki bir sürümün biçimi). Üzerine YAZILMAMALI. */
-  | { kind: 'unrecognized' };
+  /** Daha yeni bir sürümün yazdığı veri (sayısal version > 1). Üzerine ASLA yazılmaz. */
+  | { kind: 'newer' }
+  /** Açıkça bozuk (nesne değil, version yok/geçersiz ya da biçimi bozuk). Yedeklenip ezilebilir. */
+  | { kind: 'corrupt' };
 
 export function parseStoredProgress(raw: unknown): ParsedStored {
   if (raw === null || raw === undefined) {
     return { kind: 'empty', data: emptyProgressData() };
   }
   const candidate = raw as ProgressData;
+  if (
+    typeof raw === 'object' &&
+    typeof candidate.version === 'number' &&
+    candidate.version > 1
+  ) {
+    return { kind: 'newer' };
+  }
   if (
     typeof raw === 'object' &&
     candidate.version === 1 &&
@@ -281,7 +293,7 @@ export function parseStoredProgress(raw: unknown): ParsedStored {
   ) {
     return { kind: 'ok', data: sanitizeProgressData(raw) };
   }
-  return { kind: 'unrecognized' };
+  return { kind: 'corrupt' };
 }
 
 /** Diskten okunan değeri doğrular; bozuksa boş veri döndürür. */
