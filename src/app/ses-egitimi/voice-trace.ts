@@ -3,8 +3,8 @@
  * where there is no clear pitch or where the app's own sound may be audible.
  */
 import { SingFrame } from '../services/pitch/sing-judge';
-import { PlaybackGuard } from './playback-guard';
 import { DeviationClass } from './pitch-graph.logic';
+import { PlaybackGuard } from './playback-guard';
 import { VoiceFrame, toVoiceFrame } from './voice-scoring';
 
 /** 'free': no target to compare with (drawn in a neutral colour). */

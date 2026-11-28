@@ -7,7 +7,11 @@ import {
 } from './range-finder';
 import { VoiceFrame } from './voice-scoring';
 
-function stream(from: number, to: number, pitch: (t: number) => number | null): VoiceFrame[] {
+function stream(
+  from: number,
+  to: number,
+  pitch: (t: number) => number | null,
+): VoiceFrame[] {
   const frames: VoiceFrame[] = [];
   for (let t = from; t < to; t += 40) {
     frames.push({ time: t, midi: pitch(t) });
@@ -57,14 +61,18 @@ describe('range finder', () => {
     // every other frame unclear for 2.5 s
     const unclear = feed(
       new RangeHoldFinder('low'),
-      stream(0, 4000, (t) => (t > 500 && t < 3000 && Math.round(t / 40) % 2 ? 45 : null)),
+      stream(0, 4000, (t) =>
+        t > 500 && t < 3000 && Math.round(t / 40) % 2 ? 45 : null,
+      ),
     );
     expect(unclear.candidate).toBeNull();
     expect(unclear.issue).not.toBeNull();
     // a slide down by 4 semitones in 2.5 s
     const slide = feed(
       new RangeHoldFinder('low'),
-      stream(0, 4000, (t) => (t > 500 && t < 3000 ? 50 - (4 * (t - 500)) / 2500 : null)),
+      stream(0, 4000, (t) =>
+        t > 500 && t < 3000 ? 50 - (4 * (t - 500)) / 2500 : null,
+      ),
     );
     expect(slide.candidate).toBeNull();
     expect(slide.issue).toBe('unsteady');
@@ -82,10 +90,16 @@ describe('range finder', () => {
 
   it('shows progress while holding; reset forgets the note', () => {
     const finder = new RangeHoldFinder('low');
-    feed(finder, stream(0, 1260, (t) => (t >= 500 ? 50 : null)));
+    feed(
+      finder,
+      stream(0, 1260, (t) => (t >= 500 ? 50 : null)),
+    );
     expect(finder.progress).toBeGreaterThan(0.4);
     expect(finder.progress).toBeLessThan(0.6);
-    feed(finder, stream(1260, 2500, () => 50));
+    feed(
+      finder,
+      stream(1260, 2500, () => 50),
+    );
     expect(finder.candidate).toBe(50);
     finder.reset();
     expect(finder.candidate).toBeNull();
@@ -94,15 +108,29 @@ describe('range finder', () => {
 
   it('steadyNoteOf needs enough clear frames within one semitone', () => {
     expect(steadyNoteOf(stream(0, 1500, () => 52.2))).toBe(52);
-    expect(steadyNoteOf(stream(0, 1500, (t) => (t < 700 ? 52 : 54)))).toBeNull();
+    expect(
+      steadyNoteOf(stream(0, 1500, (t) => (t < 700 ? 52 : 54))),
+    ).toBeNull();
     expect(steadyNoteOf(stream(0, 500, () => 52))).toBeNull();
   });
 
   it('checks the measured range', () => {
-    expect(checkMeasuredRange(45, 64)).toEqual({ ok: true, range: { low: 45, high: 64 } });
-    expect(checkMeasuredRange(30, 90)).toEqual({ ok: true, range: { low: 36, high: 84 } });
-    expect(checkMeasuredRange(55, 58)).toEqual({ ok: false, reason: 'too-narrow' });
-    expect(checkMeasuredRange(60, 50)).toEqual({ ok: false, reason: 'reversed' });
+    expect(checkMeasuredRange(45, 64)).toEqual({
+      ok: true,
+      range: { low: 45, high: 64 },
+    });
+    expect(checkMeasuredRange(30, 90)).toEqual({
+      ok: true,
+      range: { low: 36, high: 84 },
+    });
+    expect(checkMeasuredRange(55, 58)).toEqual({
+      ok: false,
+      reason: 'too-narrow',
+    });
+    expect(checkMeasuredRange(60, 50)).toEqual({
+      ok: false,
+      reason: 'reversed',
+    });
     expect(rangeCheckText('reversed')).toContain('tekrar');
     expect(rangeCheckText('too-narrow')).toContain('hazır');
   });

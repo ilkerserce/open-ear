@@ -179,7 +179,8 @@ export function tendencyOf(
     return null;
   }
   const voted = notes.filter(
-    (n) => n.nearCents.length >= TENDENCY_NOTE_MIN_FRAMES && n.meanCents !== null,
+    (n) =>
+      n.nearCents.length >= TENDENCY_NOTE_MIN_FRAMES && n.meanCents !== null,
   );
   if (voted.length >= 3) {
     const agreeing = voted.filter(
@@ -231,7 +232,9 @@ export function summarizeRun(
   const perNote = notes.map((note) => {
     const from = note.target.start + graceMs(note.target);
     const nearCents = frames
-      .filter((f) => f.time > from && f.time <= note.target.end && f.midi !== null)
+      .filter(
+        (f) => f.time > from && f.time <= note.target.end && f.midi !== null,
+      )
       .map((f) =>
         deviationCents(f.midi!, note.target.midi, options.octaveAgnostic),
       )
@@ -247,7 +250,9 @@ export function summarizeRun(
     : null;
   const spreadCents =
     all.length >= 3 && meanCents !== null
-      ? Math.sqrt(all.reduce((s, c) => s + (c - meanCents) ** 2, 0) / all.length)
+      ? Math.sqrt(
+          all.reduce((s, c) => s + (c - meanCents) ** 2, 0) / all.length,
+        )
       : null;
   const scorePercent = notes.length
     ? Math.round((notes.reduce((s, n) => s + n.share, 0) / notes.length) * 100)

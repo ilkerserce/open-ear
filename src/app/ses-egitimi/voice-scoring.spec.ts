@@ -1,5 +1,4 @@
 import { scalePlan } from './voice-exercises';
-import { DEFAULT_VOICE_SETTINGS } from './voice-training.model';
 import {
   CORRECT_SHARE,
   TimedTarget,
@@ -11,6 +10,7 @@ import {
   tendencyOf,
   tendencyText,
 } from './voice-scoring';
+import { DEFAULT_VOICE_SETTINGS } from './voice-training.model';
 
 /** Frames every 40 ms in [from, to): pitch(t) gives the sung MIDI (null = no clear pitch). */
 export function stream(
@@ -28,7 +28,8 @@ export function stream(
 const vibrato =
   (centre: number, cents: number, hz: number, start = 0) =>
   (t: number) =>
-    centre + (cents / 100) * Math.sin(2 * Math.PI * hz * ((t - start) / 1000) + 0.3);
+    centre +
+    (cents / 100) * Math.sin(2 * Math.PI * hz * ((t - start) / 1000) + 0.3);
 
 const easy = { toleranceCents: 50, octaveAgnostic: true };
 const medium = { toleranceCents: 30, octaveAgnostic: true };
@@ -39,7 +40,11 @@ describe('voice scoring', () => {
   const note: TimedTarget = { midi: E3, start: 1000, end: 4000 };
 
   it('steady on the target: 100%, right, no offset, no spread', () => {
-    const score = scoreNote(stream(0, 5000, () => E3), note, hard);
+    const score = scoreNote(
+      stream(0, 5000, () => E3),
+      note,
+      hard,
+    );
     expect(score.share).toBe(1);
     expect(score.correct).toBeTrue();
     expect(score.meanCents).toBeCloseTo(0, 6);
@@ -69,7 +74,11 @@ describe('voice scoring', () => {
 
   it('a slow drift through the target is only partly in tune', () => {
     // −80 → +80 cents over the note
-    const frames = stream(0, 5000, (t) => E3 + (-0.8 + (1.6 * (t - 1000)) / 3000));
+    const frames = stream(
+      0,
+      5000,
+      (t) => E3 + (-0.8 + (1.6 * (t - 1000)) / 3000),
+    );
     const score = scoreNote(frames, note, medium);
     expect(score.share).toBeGreaterThan(0.3);
     expect(score.share).toBeLessThan(0.45);
@@ -81,7 +90,10 @@ describe('voice scoring', () => {
     const agnostic = scoreNote(frames, note, medium);
     expect(agnostic.correct).toBeTrue();
     expect(agnostic.meanCents!).toBeCloseTo(5, 6);
-    const strict = scoreNote(frames, note, { ...medium, octaveAgnostic: false });
+    const strict = scoreNote(frames, note, {
+      ...medium,
+      octaveAgnostic: false,
+    });
     expect(strict.share).toBe(0);
     expect(strict.meanCents).toBeNull(); // nothing near the target
   });
@@ -123,7 +135,10 @@ describe('voice scoring', () => {
   });
 
   describe('segmentation into the notes of a scale', () => {
-    const plan = scalePlan(48, 'five', { ...DEFAULT_VOICE_SETTINGS, tempo: 'medium' });
+    const plan = scalePlan(48, 'five', {
+      ...DEFAULT_VOICE_SETTINGS,
+      tempo: 'medium',
+    });
     const t0 = 10_000;
     const targets = plan.rounds[0].targets.map((t) => ({
       midi: t.midi,
@@ -132,7 +147,9 @@ describe('voice scoring', () => {
     }));
 
     it('has the pattern Do Re Mi Fa Sol Fa Mi Re Do, one beat each (the last two)', () => {
-      expect(targets.map((t) => t.midi - 48)).toEqual([0, 2, 4, 5, 7, 5, 4, 2, 0]);
+      expect(targets.map((t) => t.midi - 48)).toEqual([
+        0, 2, 4, 5, 7, 5, 4, 2, 0,
+      ]);
       expect(targets[1].start - targets[0].start).toBe(750);
       expect(targets[8].end - targets[8].start).toBe(1500);
       for (let i = 1; i < targets.length; i++) {
@@ -151,7 +168,15 @@ describe('voice scoring', () => {
       });
       const scores = scoreTargets(frames, targets, medium);
       expect(scores.map((s) => s.correct)).toEqual([
-        true, true, true, false, true, true, true, true, true,
+        true,
+        true,
+        true,
+        false,
+        true,
+        true,
+        true,
+        true,
+        true,
       ]);
       const summary = summarizeRun(scores, frames, medium);
       expect(summary.correctCount).toBe(8);
@@ -177,14 +202,18 @@ describe('voice scoring', () => {
     it('every note ~20 cents flat: "Genelde biraz pes söylüyorsun"', () => {
       const result = summary(sing((_, t) => -20 + 8 * Math.sin(t / 50)));
       expect(result.tendency?.direction).toBe('flat');
-      expect(tendencyText(result.tendency!)).toContain('Genelde biraz pes söylüyorsun');
+      expect(tendencyText(result.tendency!)).toContain(
+        'Genelde biraz pes söylüyorsun',
+      );
       expect(tendencyText(result.tendency!)).toContain('20 sent');
     });
 
     it('every note ~15 cents sharp: "biraz tiz"', () => {
       const result = summary(sing(() => 15));
       expect(result.tendency?.direction).toBe('sharp');
-      expect(tendencyText(result.tendency!)).toContain('Genelde biraz tiz söylüyorsun');
+      expect(tendencyText(result.tendency!)).toContain(
+        'Genelde biraz tiz söylüyorsun',
+      );
     });
 
     it('nothing for vibrato around the target', () => {
@@ -196,7 +225,10 @@ describe('voice scoring', () => {
     });
 
     it('nothing for a drift through the target', () => {
-      expect(summary(sing((_, t) => -40 + (80 * ((t - 1000) % 1000)) / 1000)).tendency).toBeNull();
+      expect(
+        summary(sing((_, t) => -40 + (80 * ((t - 1000) % 1000)) / 1000))
+          .tendency,
+      ).toBeNull();
     });
 
     it('nothing when the notes lean different ways', () => {
@@ -214,7 +246,8 @@ describe('voice scoring', () => {
         tendencyOf([{ meanCents: -30, nearCents: new Array(20).fill(-30) }]),
       ).toBeNull();
       expect(
-        tendencyOf([{ meanCents: -30, nearCents: new Array(30).fill(-30) }])?.direction,
+        tendencyOf([{ meanCents: -30, nearCents: new Array(30).fill(-30) }])
+          ?.direction,
       ).toBe('flat');
     });
   });

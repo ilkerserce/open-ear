@@ -32,13 +32,22 @@ describe('pitch graph logic', () => {
     });
 
     it('is linear in cents: +50 cents is half a lane higher (smaller y)', () => {
-      expect(pitchToY(52.5, view, 300)).toBeCloseTo(pitchToY(52, view, 300) - 12.5, 6);
-      expect(pitchToY(52.3, view, 300)).toBeCloseTo(pitchToY(52, view, 300) - 7.5, 6);
+      expect(pitchToY(52.5, view, 300)).toBeCloseTo(
+        pitchToY(52, view, 300) - 12.5,
+        6,
+      );
+      expect(pitchToY(52.3, view, 300)).toBeCloseTo(
+        pitchToY(52, view, 300) - 7.5,
+        6,
+      );
     });
 
     it('y → pitch is the inverse', () => {
       for (const midi of [48, 50.37, 55.5, 59.49]) {
-        expect(yToPitch(pitchToY(midi, view, 300), view, 300)).toBeCloseTo(midi, 9);
+        expect(yToPitch(pitchToY(midi, view, 300), view, 300)).toBeCloseTo(
+          midi,
+          9,
+        );
       }
     });
   });
@@ -53,7 +62,10 @@ describe('pitch graph logic', () => {
     });
 
     it('shows exactly pastSeconds of the past between the labels and the cursor', () => {
-      expect(timeToX(now - layout.pastSeconds * 1000, now, layout)).toBeCloseTo(layout.gutter, 6);
+      expect(timeToX(now - layout.pastSeconds * 1000, now, layout)).toBeCloseTo(
+        layout.gutter,
+        6,
+      );
       const range = visibleTimeRange(now, layout);
       expect(range.from).toBeCloseTo(now - 4000, 6);
       expect(timeToX(range.to, now, layout)).toBeCloseTo(layout.width, 6);
@@ -62,9 +74,13 @@ describe('pitch graph logic', () => {
 
     it('scrolls: the same moment moves left as time goes on', () => {
       const t = 9_500;
-      expect(timeToX(t, now + 500, layout)).toBeLessThan(timeToX(t, now, layout));
+      expect(timeToX(t, now + 500, layout)).toBeLessThan(
+        timeToX(t, now, layout),
+      );
       // by the same distance as "now" moves
-      expect(timeToX(t, now, layout) - timeToX(t, now + 500, layout)).toBeCloseTo(
+      expect(
+        timeToX(t, now, layout) - timeToX(t, now + 500, layout),
+      ).toBeCloseTo(
         timeToX(now + 500, now, layout) - timeToX(now, now, layout),
         6,
       );
@@ -76,14 +92,33 @@ describe('pitch graph logic', () => {
       const labels = laneLabels({ low: 47, high: 60 }); // Si2 … Do4
       expect(labels.length).toBe(14);
       expect(labels.map((l) => l.name)).toEqual([
-        'Do', 'Si', 'La♯', 'La', 'Sol♯', 'Sol', 'Fa♯', 'Fa', 'Mi', 'Re♯', 'Re', 'Do♯', 'Do', 'Si',
+        'Do',
+        'Si',
+        'La♯',
+        'La',
+        'Sol♯',
+        'Sol',
+        'Fa♯',
+        'Fa',
+        'Mi',
+        'Re♯',
+        'Re',
+        'Do♯',
+        'Do',
+        'Si',
       ]);
-      expect(labels.filter((l) => l.isOctaveStart).map((l) => [l.midi, l.octave])).toEqual([
+      expect(
+        labels.filter((l) => l.isOctaveStart).map((l) => [l.midi, l.octave]),
+      ).toEqual([
         [60, 4],
         [48, 3],
       ]);
       expect(labels.filter((l) => l.isSharp).map((l) => l.name)).toEqual([
-        'La♯', 'Sol♯', 'Fa♯', 'Re♯', 'Do♯',
+        'La♯',
+        'Sol♯',
+        'Fa♯',
+        'Re♯',
+        'Do♯',
       ]);
     });
 
@@ -150,19 +185,43 @@ describe('pitch graph logic', () => {
 
   describe('readout', () => {
     it('in tolerance: cents and "tam!"', () => {
-      expect(readoutFor(8, 30)).toEqual({ text: '+8 sent · tam yerinde', hint: 'tam!', cls: 'good' });
+      expect(readoutFor(8, 30)).toEqual({
+        text: '+8 sent · tam yerinde',
+        hint: 'tam!',
+        cls: 'good',
+      });
       expect(readoutFor(-30, 30).hint).toBe('tam!');
     });
 
     it('a little high or low: "+38 sent · biraz tiz" / "biraz alçalt"', () => {
-      expect(readoutFor(38, 30)).toEqual({ text: '+38 sent · biraz tiz', hint: 'biraz alçalt', cls: 'close' });
-      expect(readoutFor(-18.4, 15)).toEqual({ text: '−18 sent · biraz pes', hint: 'biraz yükselt', cls: 'close' });
-      expect(readoutFor(-70, 15)).toEqual({ text: '−70 sent · biraz pes', hint: 'biraz yükselt', cls: 'off' });
+      expect(readoutFor(38, 30)).toEqual({
+        text: '+38 sent · biraz tiz',
+        hint: 'biraz alçalt',
+        cls: 'close',
+      });
+      expect(readoutFor(-18.4, 15)).toEqual({
+        text: '−18 sent · biraz pes',
+        hint: 'biraz yükselt',
+        cls: 'close',
+      });
+      expect(readoutFor(-70, 15)).toEqual({
+        text: '−70 sent · biraz pes',
+        hint: 'biraz yükselt',
+        cls: 'off',
+      });
     });
 
     it('a note or more away: how many notes, and which way to go', () => {
-      expect(readoutFor(210, 50)).toEqual({ text: 'Hedefin 2 nota üstünde', hint: 'alçalt', cls: 'off' });
-      expect(readoutFor(-100, 50)).toEqual({ text: 'Hedefin 1 nota altında', hint: 'yükselt', cls: 'close' });
+      expect(readoutFor(210, 50)).toEqual({
+        text: 'Hedefin 2 nota üstünde',
+        hint: 'alçalt',
+        cls: 'off',
+      });
+      expect(readoutFor(-100, 50)).toEqual({
+        text: 'Hedefin 1 nota altında',
+        hint: 'yükselt',
+        cls: 'close',
+      });
     });
   });
 

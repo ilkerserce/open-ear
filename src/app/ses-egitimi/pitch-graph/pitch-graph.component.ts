@@ -31,8 +31,8 @@ export const MAX_PIXEL_RATIO = 3;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<canvas
     #canvas
-    role="img"
     [attr.aria-label]="label()"
+    role="img"
     data-test="pitch-graph-canvas"
   ></canvas>`,
   styles: [
@@ -170,7 +170,10 @@ export class PitchGraphComponent implements AfterViewInit, OnDestroy {
     const rect = this._host.nativeElement.getBoundingClientRect();
     const ratio = Math.min(
       MAX_PIXEL_RATIO,
-      Math.max(1, (typeof window !== 'undefined' && window.devicePixelRatio) || 1),
+      Math.max(
+        1,
+        (typeof window !== 'undefined' && window.devicePixelRatio) || 1,
+      ),
     );
     const width = Math.round(rect.width);
     const height = Math.round(rect.height);

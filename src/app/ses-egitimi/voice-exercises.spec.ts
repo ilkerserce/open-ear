@@ -31,14 +31,23 @@ describe('voice exercises', () => {
       expect(target).not.toBe(previous!);
       previous = target;
     }
-    expect(comfortableNotes({ low: 50, high: 55 })).toEqual([50, 51, 52, 53, 54, 55]);
+    expect(comfortableNotes({ low: 50, high: 55 })).toEqual([
+      50, 51, 52, 53, 54, 55,
+    ]);
   });
 
   it('long note plan: the reference, then one target as long as the hold setting, started by the voice', () => {
-    const plan = longNotePlan(52, { ...DEFAULT_VOICE_SETTINGS, holdSeconds: 8 });
+    const plan = longNotePlan(52, {
+      ...DEFAULT_VOICE_SETTINGS,
+      holdSeconds: 8,
+    });
     expect(plan.rounds.length).toBe(1);
-    expect(plan.rounds[0].reference).toEqual([{ midi: 52, startSec: 0, durationSec: 1.5 }]);
-    expect(plan.rounds[0].targets).toEqual([{ midi: 52, startMs: 0, endMs: 8000 }]);
+    expect(plan.rounds[0].reference).toEqual([
+      { midi: 52, startSec: 0, durationSec: 1.5 },
+    ]);
+    expect(plan.rounds[0].targets).toEqual([
+      { midi: 52, startMs: 0, endMs: 8000 },
+    ]);
     expect(plan.rounds[0].startOnOnset).toBeTrue();
     expect(plan.toleranceCents).toBe(50); // beginner default: Kolay
     expect(plan.octaveAgnostic).toBeTrue();
@@ -74,7 +83,10 @@ describe('voice exercises', () => {
   });
 
   it('scale plan: reference and targets in time with the tempo, after a 3-beat count-in', () => {
-    const plan = scalePlan(50, 'three', { ...DEFAULT_VOICE_SETTINGS, tempo: 'slow' });
+    const plan = scalePlan(50, 'three', {
+      ...DEFAULT_VOICE_SETTINGS,
+      tempo: 'slow',
+    });
     const round = plan.rounds[0];
     expect(round.countInBeats).toBe(3);
     expect(round.beatMs).toBe(1000);
@@ -110,7 +122,11 @@ describe('voice exercises', () => {
     expect(ups.size).toBe(2);
     // the beginner default: small steps
     expect(DEFAULT_VOICE_SETTINGS.intervalGroups).toEqual(['steps']);
-    for (const pair of jumpPairs(range, DEFAULT_VOICE_SETTINGS.intervalGroups, random)) {
+    for (const pair of jumpPairs(
+      range,
+      DEFAULT_VOICE_SETTINGS.intervalGroups,
+      random,
+    )) {
       expect([1, 2]).toContain(Math.abs(pair.to - pair.from));
     }
   });
@@ -143,11 +159,21 @@ describe('voice exercises', () => {
   it('settings and range are sanitized when read back', () => {
     expect(sanitizeVoiceSettings(null)).toEqual(DEFAULT_VOICE_SETTINGS);
     expect(
-      sanitizeVoiceSettings({ tolerance: 'hard', holdSeconds: 4, intervalGroups: ['x', 'octave'] }),
-    ).toEqual({ ...DEFAULT_VOICE_SETTINGS, tolerance: 'hard', intervalGroups: ['octave'] });
+      sanitizeVoiceSettings({
+        tolerance: 'hard',
+        holdSeconds: 4,
+        intervalGroups: ['x', 'octave'],
+      }),
+    ).toEqual({
+      ...DEFAULT_VOICE_SETTINGS,
+      tolerance: 'hard',
+      intervalGroups: ['octave'],
+    });
     expect(DEFAULT_VOICE_SETTINGS.headphones).toBeFalse();
     expect(DEFAULT_VOICE_SETTINGS.listenFirst).toBeTrue();
-    expect(sanitizeVoiceRange({ low: 45, high: 62, source: 'measured', savedAt: 1 })).toEqual({
+    expect(
+      sanitizeVoiceRange({ low: 45, high: 62, source: 'measured', savedAt: 1 }),
+    ).toEqual({
       low: 45,
       high: 62,
       source: 'measured',
@@ -157,7 +183,9 @@ describe('voice exercises', () => {
     expect(sanitizeVoiceRange({ low: 20, high: 60 })).toBeNull();
     expect(sanitizeVoiceRange('x')).toBeNull();
     for (const preset of Object.values(RANGE_PRESETS)) {
-      expect(sanitizeVoiceRange({ ...preset, source: 'preset-low' })).not.toBeNull();
+      expect(
+        sanitizeVoiceRange({ ...preset, source: 'preset-low' }),
+      ).not.toBeNull();
     }
   });
 });

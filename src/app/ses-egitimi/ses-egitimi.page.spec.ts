@@ -22,8 +22,8 @@ import { GUIDE_TONE_FACTORY, GuideTone } from './guide-tone';
 import { PitchGraphComponent } from './pitch-graph/pitch-graph.component';
 import { GRAPH_COLORS } from './pitch-graph/pitch-graph.render';
 import { SesEgitimiPage } from './ses-egitimi.page';
-import { VOICE_RANGE_STORAGE_KEY } from './voice-training.model';
 import { VoiceTrainingStore } from './voice-training-store.service';
+import { VOICE_RANGE_STORAGE_KEY } from './voice-training.model';
 
 registerLocaleData(localeTr);
 
@@ -49,15 +49,18 @@ describe('SesEgitimiPage', () => {
   let guideToneFactory: jasmine.Spy;
 
   const el = () => fixture.nativeElement as HTMLElement;
-  const query = (test: string) => el().querySelector(`[data-test="${test}"]`) as HTMLElement | null;
-  const text = (test: string) => query(test)?.textContent?.replace(/\s+/g, ' ').trim();
+  const query = (test: string) =>
+    el().querySelector(`[data-test="${test}"]`) as HTMLElement | null;
+  const text = (test: string) =>
+    query(test)?.textContent?.replace(/\s+/g, ' ').trim();
   const click = (test: string) => {
     const element = query(test);
     expect(element).withContext(`[data-test=${test}]`).not.toBeNull();
     element!.click();
     fixture.detectChanges();
   };
-  const tracksEnded = () => stream.getTracks().every((t) => t.readyState === 'ended');
+  const tracksEnded = () =>
+    stream.getTracks().every((t) => t.readyState === 'ended');
   const graph = () =>
     fixture.debugElement.query(By.directive(PitchGraphComponent))
       ?.componentInstance as PitchGraphComponent | undefined;
@@ -72,7 +75,11 @@ describe('SesEgitimiPage', () => {
     }
   }
 
-  async function settleUntil(condition: () => boolean, maxMs: number, what: string) {
+  async function settleUntil(
+    condition: () => boolean,
+    maxMs: number,
+    what: string,
+  ) {
     const start = performance.now();
     while (!condition() && performance.now() - start < maxMs) {
       await wait(40);
@@ -111,11 +118,16 @@ describe('SesEgitimiPage', () => {
       });
     }
     guideTones = [];
-    guideToneFactory = jasmine.createSpy('guideToneFactory').and.callFake(() => {
-      const tone = jasmine.createSpyObj<GuideTone>('GuideTone', ['set', 'dispose']);
-      guideTones.push(tone);
-      return tone;
-    });
+    guideToneFactory = jasmine
+      .createSpy('guideToneFactory')
+      .and.callFake(() => {
+        const tone = jasmine.createSpyObj<GuideTone>('GuideTone', [
+          'set',
+          'dispose',
+        ]);
+        guideTones.push(tone);
+        return tone;
+      });
 
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
@@ -208,16 +220,24 @@ describe('SesEgitimiPage', () => {
     expect(text('readout-text')).toContain('tam');
     const points = drawnPoints();
     expect(points.length).toBeGreaterThan(5);
-    expect(points.every((p) => Math.abs(p.midi! - 57) < 0.1 && p.cls === 'free')).toBeTrue();
+    expect(
+      points.every((p) => Math.abs(p.midi! - 57) < 0.1 && p.cls === 'free'),
+    ).toBeTrue();
 
     // the trace really is on the canvas
     graph()!.drawNow(performance.now());
     const canvas = el().querySelector('canvas') as HTMLCanvasElement;
-    const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    const data = canvas
+      .getContext('2d')!
+      .getImageData(0, 0, canvas.width, canvas.height).data;
     const [r, g, b] = [0x8a, 0x44, 0xf0];
     let traced = 0;
     for (let i = 0; i < data.length; i += 4) {
-      if (Math.abs(data[i] - r) < 30 && Math.abs(data[i + 1] - g) < 30 && Math.abs(data[i + 2] - b) < 30) {
+      if (
+        Math.abs(data[i] - r) < 30 &&
+        Math.abs(data[i + 1] - g) < 30 &&
+        Math.abs(data[i + 2] - b) < 30
+      ) {
         traced++;
       }
     }
@@ -232,7 +252,10 @@ describe('SesEgitimiPage', () => {
 
   it('long note: "Dinle…" while the app plays (never drawn), then the voice is scored and recorded', async () => {
     await setUp({ range: true });
-    TestBed.inject(VoiceTrainingStore).updateSettings({ holdSeconds: 3, tolerance: 'medium' });
+    TestBed.inject(VoiceTrainingStore).updateSettings({
+      holdSeconds: 3,
+      tolerance: 'medium',
+    });
     const played: NoteEvent[][] = [];
     spyOn(player, 'playPart').and.callFake(async (events: NoteEvent[]) => {
       played.push(events);
@@ -245,7 +268,10 @@ describe('SesEgitimiPage', () => {
     expect(target).toBeGreaterThanOrEqual(47);
     expect(target).toBeLessThanOrEqual(60);
     expect(played[0]).toEqual([
-      jasmine.objectContaining({ notes: midiToNoteInfo(target).scientificName, duration: 1.5 }),
+      jasmine.objectContaining({
+        notes: midiToNoteInfo(target).scientificName,
+        duration: 1.5,
+      }),
     ]);
 
     // the app's "piano": the target itself, loud and clear at the microphone
@@ -260,7 +286,11 @@ describe('SesEgitimiPage', () => {
     expect(drawnPoints()).toEqual([]);
 
     sound(null);
-    await settleUntil(() => page.phase() === 'wait-onset', 2000, 'Şimdi sen söyle');
+    await settleUntil(
+      () => page.phase() === 'wait-onset',
+      2000,
+      'Şimdi sen söyle',
+    );
     expect(text('phase')).toContain('Şimdi sen söyle! Sesi 3 saniye tut.');
     expect(drawnPoints()).toEqual([]);
 
@@ -299,7 +329,11 @@ describe('SesEgitimiPage', () => {
     const target = page['_lastPlan']!.rounds[0].targets[0].midi;
     expect(guideToneFactory).not.toHaveBeenCalled(); // not before singing
     sound(target);
-    await settleUntil(() => guideTones.length === 1 && guideTones[0].set.calls.count() > 0, 2000, 'guide tone');
+    await settleUntil(
+      () => guideTones.length === 1 && guideTones[0].set.calls.count() > 0,
+      2000,
+      'guide tone',
+    );
     expect(guideTones[0].set).toHaveBeenCalledWith(target);
     await settleUntil(() => page.runState() === 'results', 6000, 'results');
     expect(guideTones[0].dispose).toHaveBeenCalled();
@@ -324,7 +358,9 @@ describe('SesEgitimiPage', () => {
     expect(cancel).toHaveBeenCalled();
     expect(page.runState()).toBe('idle');
     // nothing recorded for an unfinished run
-    const stats = await TestBed.inject(ProgressService).getExerciseStats(VOICE_TRAINING_PROGRESS_ID);
+    const stats = await TestBed.inject(ProgressService).getExerciseStats(
+      VOICE_TRAINING_PROGRESS_ID,
+    );
     expect(stats.questions).toBe(0);
     const service = TestBed.inject(PitchDetectionService);
     fixture.destroy();

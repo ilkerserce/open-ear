@@ -273,6 +273,12 @@ button.link {
   justify-content: center;
   gap: 8px;
   margin-top: 12px;
+
+  ion-button {
+    --padding-start: 18px;
+    --padding-end: 18px;
+    min-width: 132px;
+  }
 }
 
 .toggle {

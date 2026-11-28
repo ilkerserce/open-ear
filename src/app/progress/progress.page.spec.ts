@@ -16,7 +16,10 @@ describe('ProgressPage exercise names', () => {
       providers: [
         provideRouter([]),
         { provide: StorageService, useValue: new InMemoryStorage() },
-        { provide: PROGRESS_LOCK, useValue: (fn: () => Promise<unknown>) => fn() },
+        {
+          provide: PROGRESS_LOCK,
+          useValue: (fn: () => Promise<unknown>) => fn(),
+        },
       ],
     }).compileComponents();
     await TestBed.inject(ApplicationInitStatus).donePromise;
@@ -34,13 +37,17 @@ describe('ProgressPage exercise names', () => {
     fixture.detectChanges();
 
     const rows = fixture.componentInstance.exerciseRows();
-    expect(rows.map((r) => [r.id, r.name, r.questions, r.accuracyPercent])).toEqual(
+    expect(
+      rows.map((r) => [r.id, r.name, r.questions, r.accuracyPercent]),
+    ).toEqual(
       jasmine.arrayWithExactContents([
         [VOICE_TRAINING_PROGRESS_ID, 'Ses Eğitimi', 2, 50],
         ['noteInKey', 'Dizi Dereceleri', 1, 100],
       ]),
     );
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Ses Eğitimi');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Ses Eğitimi',
+    );
     fixture.destroy();
   });
 });

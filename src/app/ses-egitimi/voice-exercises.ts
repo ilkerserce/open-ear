@@ -33,7 +33,8 @@ export function beatMsOf(settings: Pick<VoiceSettings, 'tempo'>): number {
 
 /** Notes comfortably inside the range: away from its very edges when the range allows it. */
 export function comfortableNotes(range: Pick<VoiceRange, 'low' | 'high'>) {
-  const margin = range.high - range.low >= 10 ? 2 : range.high - range.low >= 7 ? 1 : 0;
+  const margin =
+    range.high - range.low >= 10 ? 2 : range.high - range.low >= 7 ? 1 : 0;
   const notes: number[] = [];
   for (let m = range.low + margin; m <= range.high - margin; m++) {
     notes.push(m);
@@ -57,11 +58,15 @@ export function pickLongNoteTarget(
   previous: number | null = null,
 ): number {
   const notes = comfortableNotes(range);
-  const choices = notes.length > 1 ? notes.filter((n) => n !== previous) : notes;
+  const choices =
+    notes.length > 1 ? notes.filter((n) => n !== previous) : notes;
   return pick(choices, random);
 }
 
-export function longNotePlan(targetMidi: number, settings: VoiceSettings): RunPlan {
+export function longNotePlan(
+  targetMidi: number,
+  settings: VoiceSettings,
+): RunPlan {
   return baseRun(
     'long-note',
     [
@@ -278,7 +283,10 @@ export const JUMP_COUNT_IN_BEATS = 2;
 export const JUMP_NOTE_BEATS = 2;
 
 /** One round per pair: listen to both notes, then sing them (two beats each). */
-export function jumpsPlan(pairs: readonly JumpPair[], settings: VoiceSettings): RunPlan {
+export function jumpsPlan(
+  pairs: readonly JumpPair[],
+  settings: VoiceSettings,
+): RunPlan {
   const beatMs = beatMsOf(settings);
   const rounds: RoundPlan[] = pairs.map((pair) => ({
     reference: [

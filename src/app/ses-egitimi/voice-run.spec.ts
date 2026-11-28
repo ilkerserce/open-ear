@@ -1,14 +1,25 @@
-import { NOTE_RELEASE_SECONDS } from '../services/player.service';
 import { SingFrame } from '../services/pitch/sing-judge';
+import { NOTE_RELEASE_SECONDS } from '../services/player.service';
 import { PlaybackGuard } from './playback-guard';
 import { jumpsPlan, longNotePlan, scalePlan } from './voice-exercises';
-import { ONSET_WAIT_MS, RoundPlan, RunPhase, RunPlan, VoiceRun } from './voice-run';
+import {
+  ONSET_WAIT_MS,
+  RoundPlan,
+  RunPhase,
+  RunPlan,
+  VoiceRun,
+} from './voice-run';
 import { DEFAULT_VOICE_SETTINGS, VoiceSettings } from './voice-training.model';
 
-const settings: VoiceSettings = { ...DEFAULT_VOICE_SETTINGS, tolerance: 'medium' };
+const settings: VoiceSettings = {
+  ...DEFAULT_VOICE_SETTINGS,
+  tolerance: 'medium',
+};
 
 function clear(midi: number | null): SingFrame['reading'] {
-  return midi === null ? null : { exactMidi: midi, confidence: 0.95, rms: 0.05 };
+  return midi === null
+    ? null
+    : { exactMidi: midi, confidence: 0.95, rms: 0.05 };
 }
 
 /**
@@ -31,12 +42,18 @@ function simulate(
     now: () => now,
     playReference: (round, index) => {
       plays.push(index);
-      const seconds = Math.max(...round.reference.map((r) => r.startSec + r.durationSec));
+      const seconds = Math.max(
+        ...round.reference.map((r) => r.startSec + r.durationSec),
+      );
       playing = { start: now + 100, end: now + 100 + seconds * 1000, round };
     },
   });
   const audibleUntil = (t: number) =>
-    playing && t < playing.end ? Infinity : playing ? playing.end + NOTE_RELEASE_SECONDS * 1000 : 0;
+    playing && t < playing.end
+      ? Infinity
+      : playing
+        ? playing.end + NOTE_RELEASE_SECONDS * 1000
+        : 0;
   /** The piano as the microphone hears it: its notes, and the last one ringing on. */
   const piano = (t: number): number | null => {
     if (!playing || t < playing.start) return null;
@@ -48,13 +65,22 @@ function simulate(
     return sounding ? sounding.midi + 0.02 : null;
   };
   run.start();
-  for (now = 0; now < (options.maxMs ?? 60000) && run.phase !== 'done'; now += 40) {
+  for (
+    now = 0;
+    now < (options.maxMs ?? 60000) && run.phase !== 'done';
+    now += 40
+  ) {
     const sung = voice(now, run);
     const heard = sung ?? piano(now);
     run.push({ time: now, reading: clear(heard) }, audibleUntil(now));
     if (phases[phases.length - 1] !== run.phase) phases.push(run.phase);
     const last = run.trace.points[run.trace.points.length - 1];
-    if (sung === null && heard !== null && last?.time === now && last.midi !== null) {
+    if (
+      sung === null &&
+      heard !== null &&
+      last?.time === now &&
+      last.midi !== null
+    ) {
       drawnWhilePianoAudible.push(now);
     }
   }
@@ -68,7 +94,9 @@ const goodSinger =
     if (run.phase !== 'sing') return null;
     const target = run.activeTargetAt(t - reactionMs);
     return target
-      ? target.midi + offsetCents / 100 + 0.15 * Math.sin((2 * Math.PI * 5.5 * t) / 1000)
+      ? target.midi +
+          offsetCents / 100 +
+          0.15 * Math.sin((2 * Math.PI * 5.5 * t) / 1000)
       : null;
   };
 
@@ -77,12 +105,23 @@ describe('VoiceRun', () => {
     it('listen → get ready → sing → done; the piano is never drawn; the voice scores high', () => {
       const plan = longNotePlan(52, { ...settings, holdSeconds: 3 });
       let onset: number | null = null;
-      const { run, plays, phases, drawnWhilePianoAudible } = simulate(plan, (t, r) => {
-        if (r.phase === 'wait-onset' && onset === null) onset = t + 400;
-        return onset !== null && t >= onset && t < onset + 3500 ? 52.05 : null;
-      });
+      const { run, plays, phases, drawnWhilePianoAudible } = simulate(
+        plan,
+        (t, r) => {
+          if (r.phase === 'wait-onset' && onset === null) onset = t + 400;
+          return onset !== null && t >= onset && t < onset + 3500
+            ? 52.05
+            : null;
+        },
+      );
       expect(plays).toEqual([0]);
-      expect(phases).toEqual(['listen', 'get-ready', 'wait-onset', 'sing', 'done']);
+      expect(phases).toEqual([
+        'listen',
+        'get-ready',
+        'wait-onset',
+        'sing',
+        'done',
+      ]);
       expect(drawnWhilePianoAudible).toEqual([]);
       // the hold started at the voice
       expect(run.summary!.notes[0].target.start).toBe(onset!);
@@ -93,10 +132,12 @@ describe('VoiceRun', () => {
       expect(drawn.length).toBeGreaterThan(50);
       const end = run.summary!.notes[0].target.end;
       expect(drawn.every((p) => p.time >= onset!)).toBeTrue();
-      expect(drawn.filter((p) => p.time < end).every((p) => p.cls === 'good')).toBeTrue();
+      expect(
+        drawn.filter((p) => p.time < end).every((p) => p.cls === 'good'),
+      ).toBeTrue();
     });
 
-    it("the piano and its tail alone (nobody sings) give no trace and a score of 0", () => {
+    it('the piano and its tail alone (nobody sings) give no trace and a score of 0', () => {
       const plan = longNotePlan(52, { ...settings, holdSeconds: 3 });
       const { run, drawnWhilePianoAudible } = simulate(plan, () => null, {
         tailMs: 800, // rings 0.8 s longer than PlayerService reports
@@ -108,7 +149,11 @@ describe('VoiceRun', () => {
     });
 
     it('starts the hold by itself after a while when the user does not sing', () => {
-      const plan = longNotePlan(52, { ...settings, holdSeconds: 3, listenFirst: false });
+      const plan = longNotePlan(52, {
+        ...settings,
+        holdSeconds: 3,
+        listenFirst: false,
+      });
       const { run, plays, end } = simulate(plan, () => null);
       expect(plays).toEqual([]); // "Önce dinle" off
       expect(end).toBeGreaterThan(ONSET_WAIT_MS + 3000);
@@ -124,7 +169,9 @@ describe('VoiceRun', () => {
       expect(drawnWhilePianoAudible).toEqual([]);
       const drawn = run.trace.points.filter((p) => p.midi !== null);
       expect(drawn.length).toBeGreaterThan(0);
-      expect(Math.min(...drawn.map((p) => p.time))).toBeGreaterThanOrEqual(5100);
+      expect(Math.min(...drawn.map((p) => p.time))).toBeGreaterThanOrEqual(
+        5100,
+      );
       expect(run.summary!.scorePercent).toBeGreaterThan(90);
     });
   });
@@ -135,10 +182,17 @@ describe('VoiceRun', () => {
       const countIns: number[] = [];
       const { run, phases, drawnWhilePianoAudible } = simulate(plan, (t, r) => {
         const beats = r.countInBeatsLeft(t);
-        if (beats !== null && countIns[countIns.length - 1] !== beats) countIns.push(beats);
+        if (beats !== null && countIns[countIns.length - 1] !== beats)
+          countIns.push(beats);
         return goodSinger()(t, r);
       });
-      expect(phases).toEqual(['listen', 'get-ready', 'count-in', 'sing', 'done']);
+      expect(phases).toEqual([
+        'listen',
+        'get-ready',
+        'count-in',
+        'sing',
+        'done',
+      ]);
       expect(countIns).toEqual([3, 2, 1]);
       expect(drawnWhilePianoAudible).toEqual([]);
       expect(run.summary!.notes.length).toBe(9);
@@ -171,7 +225,15 @@ describe('VoiceRun', () => {
         return target.midi + (index === 4 ? 1 : -0.22); // Sol too high, all others 22 cents flat
       });
       expect(run.summary!.notes.map((n) => n.correct)).toEqual([
-        false, true, true, true, false, true, true, true, true,
+        false,
+        true,
+        true,
+        true,
+        false,
+        true,
+        true,
+        true,
+        true,
       ]);
       expect(run.summary!.tendency?.direction).toBe('flat');
     });
@@ -187,11 +249,16 @@ describe('VoiceRun', () => {
         ],
         { ...settings, tempo: 'fast' },
       );
-      const { run, plays, phases, drawnWhilePianoAudible } = simulate(plan, goodSinger());
+      const { run, plays, phases, drawnWhilePianoAudible } = simulate(
+        plan,
+        goodSinger(),
+      );
       expect(plays).toEqual([0, 1, 2]);
       expect(phases.filter((p) => p === 'listen').length).toBe(3);
       expect(drawnWhilePianoAudible).toEqual([]);
-      expect(run.summary!.notes.map((n) => n.target.midi)).toEqual([50, 52, 55, 54, 48, 50]);
+      expect(run.summary!.notes.map((n) => n.target.midi)).toEqual([
+        50, 52, 55, 54, 48, 50,
+      ]);
       expect(run.summary!.notes.every((n) => n.correct)).toBeTrue();
     });
 
@@ -223,7 +290,10 @@ describe('VoiceRun', () => {
 });
 
 describe('PlaybackGuard', () => {
-  const frame = (time: number, midi: number | null): SingFrame => ({ time, reading: clear(midi) });
+  const frame = (time: number, midi: number | null): SingFrame => ({
+    time,
+    reading: clear(midi),
+  });
 
   it('blocks while playing and for 400 ms after, then needs 300 ms of quiet', () => {
     const guard = new PlaybackGuard();

@@ -15,7 +15,6 @@
  */
 import { SingFrame } from '../services/pitch/sing-judge';
 import { classifyDeviation, deviationCents } from './pitch-graph.logic';
-import { VoiceMode } from './voice-training.model';
 import {
   NoteScore,
   RunSummary,
@@ -26,6 +25,7 @@ import {
   summarizeRun,
 } from './voice-scoring';
 import { TraceClass, VoiceTrace } from './voice-trace';
+import { VoiceMode } from './voice-training.model';
 
 export interface ReferenceNote {
   midi: number;

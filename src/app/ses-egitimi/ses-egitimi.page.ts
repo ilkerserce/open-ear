@@ -9,8 +9,11 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Config, IonicModule } from '@ionic/angular';
-import { STANDALONE_ACTIVITY_NAMES, VOICE_TRAINING_PROGRESS_ID } from '../progress/standalone-activities';
 import { ProgressService } from '../progress/progress.service';
+import {
+  STANDALONE_ACTIVITY_NAMES,
+  VOICE_TRAINING_PROGRESS_ID,
+} from '../progress/standalone-activities';
 import {
   MicErrorTextOptions,
   getMicErrorText,
@@ -57,8 +60,14 @@ import {
   scalePlan,
 } from './voice-exercises';
 import { RoundPlan, RunPhase, RunPlan, VoiceRun } from './voice-run';
-import { NoteScore, RunSummary, stabilityText, tendencyText } from './voice-scoring';
+import {
+  NoteScore,
+  RunSummary,
+  stabilityText,
+  tendencyText,
+} from './voice-scoring';
 import { VoiceTrace } from './voice-trace';
+import { VoiceTrainingStore } from './voice-training-store.service';
 import {
   HOLD_SECONDS_OPTIONS,
   INTERVAL_GROUP_IDS,
@@ -69,10 +78,10 @@ import {
   VoiceSettings,
   toleranceCentsOf,
 } from './voice-training.model';
-import { VoiceTrainingStore } from './voice-training-store.service';
 
 const MIC_ERROR_OPTIONS: MicErrorTextOptions = {
-  purpose: 'Ses Eğitimi söylediğin sesi duyabilmek için mikrofona ihtiyaç duyar.',
+  purpose:
+    'Ses Eğitimi söylediğin sesi duyabilmek için mikrofona ihtiyaç duyar.',
   tapStart: "Başla'ya",
 };
 
@@ -201,6 +210,7 @@ export class SesEgitimiPage implements OnDestroy {
   readonly rangeProblem = signal<string | null>(null);
 
   private _run: VoiceRun | null = null;
+  private _shownRun: VoiceRun | null = null;
   private _lastPlan: RunPlan | null = null;
   private _trace: VoiceTrace = new VoiceTrace();
   private _finder: RangeHoldFinder | null = null;
@@ -404,7 +414,8 @@ export class SesEgitimiPage implements OnDestroy {
 
   /** The graph's data, read once per drawn frame (outside Angular). */
   readonly graphSource = (now: number): GraphSnapshot => {
-    const run = this._run;
+    // after a run its targets stay visible next to the result
+    const run = this._run ?? this._shownRun;
     const focus = run?.focusTargetAt(now) ?? null;
     const latest = this._trace.latest;
     let ghostOffset = 0;
@@ -434,6 +445,8 @@ export class SesEgitimiPage implements OnDestroy {
     }
     this._stopActivity();
     this.summary.set(null);
+    this._shownRun = null;
+    this.runState.set('idle');
     this.mode.set(mode);
     this.rangeStep.set('intro');
     this.rangeProblem.set(null);
@@ -446,7 +459,9 @@ export class SesEgitimiPage implements OnDestroy {
   }
 
   setHoldSeconds(value: unknown): void {
-    this.updateSettings({ holdSeconds: Number(value) as VoiceSettings['holdSeconds'] });
+    this.updateSettings({
+      holdSeconds: Number(value) as VoiceSettings['holdSeconds'],
+    });
   }
 
   toggleIntervalGroup(id: IntervalGroupId, checked: boolean): void {
@@ -577,7 +592,11 @@ export class SesEgitimiPage implements OnDestroy {
           settings,
         );
       default: {
-        const target = pickLongNoteTarget(range, Math.random, this._lastLongNote);
+        const target = pickLongNoteTarget(
+          range,
+          Math.random,
+          this._lastLongNote,
+        );
         this._lastLongNote = target;
         return longNotePlan(target, settings);
       }
@@ -607,6 +626,7 @@ export class SesEgitimiPage implements OnDestroy {
     this.summary.set(null);
     this.pianoProblem.set(false);
     this.runState.set('starting');
+    this._shownRun = null;
     this._lastPlan = plan;
     this._trace = new VoiceTrace();
     this._view = this._baseView(plan);
@@ -724,7 +744,11 @@ export class SesEgitimiPage implements OnDestroy {
       return null;
     }
     const recent: number[] = [];
-    for (let i = points.length - 1; i >= 0 && recent.length < READOUT_FRAMES; i--) {
+    for (
+      let i = points.length - 1;
+      i >= 0 && recent.length < READOUT_FRAMES;
+      i--
+    ) {
       const p = points[i];
       if (p.midi === null || last.time - p.time > 250) {
         break;
@@ -766,7 +790,7 @@ export class SesEgitimiPage implements OnDestroy {
   private _updateGuideTone(run: VoiceRun, now: number): void {
     const wanted =
       this.settings().headphones && run.phase === 'sing'
-        ? (run.activeTargetAt(now)?.midi ?? null)
+        ? run.activeTargetAt(now)?.midi ?? null
         : null;
     if (wanted === null && !this._guideTone) {
       return;
@@ -778,6 +802,7 @@ export class SesEgitimiPage implements OnDestroy {
   private _finishRun(run: VoiceRun): void {
     const summary = run.summary!;
     this._run = null;
+    this._shownRun = run;
     this._generation++;
     this._disposeGuideTone();
     this.pitch.stop();
@@ -837,7 +862,11 @@ export class SesEgitimiPage implements OnDestroy {
     if (this.runState() !== 'results') {
       this.runState.set('idle');
     }
-    if (releaseMic && this.mode() === 'range' && (this.rangeStep() === 'low' || this.rangeStep() === 'high')) {
+    if (
+      releaseMic &&
+      this.mode() === 'range' &&
+      (this.rangeStep() === 'low' || this.rangeStep() === 'high')
+    ) {
       this.rangeStep.set('intro');
     }
   }

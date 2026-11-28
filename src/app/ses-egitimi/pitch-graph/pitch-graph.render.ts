@@ -5,13 +5,13 @@
 import {
   GraphLayout,
   GraphView,
+  cursorX,
   laneHeight,
   laneLabels,
   noteName,
   pitchToY,
   timeToX,
   visibleTimeRange,
-  cursorX,
 } from '../pitch-graph.logic';
 import { TraceClass, TracePoint } from '../voice-trace';
 
@@ -56,7 +56,8 @@ export const GRAPH_COLORS = {
   } satisfies Record<TraceClass, string>,
 } as const;
 
-const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+const FONT =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 /** Points further apart than this (ms) are not connected (a gap). */
 const MAX_JOIN_MS = 130;
 /** Pitch jumps larger than this (semitones) are not connected. */
@@ -95,7 +96,9 @@ export function drawBackground(
     if (label.isSharp && !showSharpLabels) {
       continue;
     }
-    ctx.fillStyle = label.isSharp ? GRAPH_COLORS.sharpLabel : GRAPH_COLORS.label;
+    ctx.fillStyle = label.isSharp
+      ? GRAPH_COLORS.sharpLabel
+      : GRAPH_COLORS.label;
     ctx.font = `${label.isOctaveStart ? '700 ' : ''}${label.isSharp ? fontSize - 1 : fontSize}px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.fillText(label.name, 6, yCenter);
@@ -103,7 +106,11 @@ export function drawBackground(
       const nameWidth = ctx.measureText(label.name).width;
       ctx.font = `${Math.max(8, fontSize - 3)}px ${FONT}`;
       ctx.fillStyle = GRAPH_COLORS.sharpLabel;
-      ctx.fillText(String(label.octave), 6 + nameWidth + 2, yCenter + fontSize * 0.25);
+      ctx.fillText(
+        String(label.octave),
+        6 + nameWidth + 2,
+        yCenter + fontSize * 0.25,
+      );
     }
   }
   ctx.fillStyle = GRAPH_COLORS.laneLine;

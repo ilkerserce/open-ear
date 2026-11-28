@@ -6,12 +6,12 @@
  * those pitches stay within one semitone (vibrato is fine, a slide is not). Octaves matter here.
  * A voice that ends before that is reported as too short or unsteady, so the user can try again.
  */
+import { FRAME_MS, VoiceFrame } from './voice-scoring';
 import {
   MIN_RANGE_SPAN,
   RANGE_LIMITS,
   VoiceRange,
 } from './voice-training.model';
-import { FRAME_MS, VoiceFrame } from './voice-scoring';
 
 export const RANGE_HOLD_MS = 1500;
 /** The voice counts as ended after this long without a clear pitch. */
@@ -103,7 +103,10 @@ export class RangeHoldFinder {
     this._lastClearAt = t;
     this._utterance.push(frame);
     // only the last RANGE_HOLD_MS matter
-    while (this._utterance.length && this._utterance[0].time <= t - RANGE_HOLD_MS) {
+    while (
+      this._utterance.length &&
+      this._utterance[0].time <= t - RANGE_HOLD_MS
+    ) {
       this._utterance.shift();
     }
     const heldMs = t - this._utteranceStart + FRAME_MS;
@@ -115,7 +118,9 @@ export class RangeHoldFinder {
         this._progress = 1;
         if (
           this._candidate === null ||
-          (this.kind === 'low' ? note < this._candidate : note > this._candidate)
+          (this.kind === 'low'
+            ? note < this._candidate
+            : note > this._candidate)
         ) {
           this._candidate = note;
         }

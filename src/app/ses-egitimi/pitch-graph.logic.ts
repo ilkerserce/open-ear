@@ -167,7 +167,11 @@ export function laneHeight(view: GraphView, height: number): number {
 }
 
 /** Lane `n` spans n − 0.5 … n + 0.5: its centre line is at the exact pitch of the note. */
-export function pitchToY(midi: number, view: GraphView, height: number): number {
+export function pitchToY(
+  midi: number,
+  view: GraphView,
+  height: number,
+): number {
   return (view.high + 0.5 - midi) * laneHeight(view, height);
 }
 

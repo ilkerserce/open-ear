@@ -54,7 +54,9 @@ export class VoiceTrainingStore {
       .catch((e) => console.error('Ses eğitimi ayarları kaydedilemedi', e));
   }
 
-  saveRange(range: Pick<VoiceRange, 'low' | 'high' | 'source'>): VoiceRange | null {
+  saveRange(
+    range: Pick<VoiceRange, 'low' | 'high' | 'source'>,
+  ): VoiceRange | null {
     const next = sanitizeVoiceRange({ ...range, savedAt: Date.now() });
     if (!next) {
       return null;

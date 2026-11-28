@@ -47,8 +47,9 @@ describe('PitchGraphComponent', () => {
     fixture = TestBed.createComponent(HostComponent);
     host = fixture.componentInstance;
     fixture.detectChanges();
-    graph = fixture.debugElement.query(By.directive(PitchGraphComponent))
-      .componentInstance;
+    graph = fixture.debugElement.query(
+      By.directive(PitchGraphComponent),
+    ).componentInstance;
   }
 
   function canvas(): HTMLCanvasElement {
@@ -89,15 +90,29 @@ describe('PitchGraphComponent', () => {
     host.snapshot = { ...host.snapshot, trace };
     graph.drawNow(now);
     const y = pitchToY(55, host.snapshot.view, 200);
-    expect(near(pixel(timeToX(now - 500, now, layout), y, 2), hex(GRAPH_COLORS.trace.good)))
+    expect(
+      near(
+        pixel(timeToX(now - 500, now, layout), y, 2),
+        hex(GRAPH_COLORS.trace.good),
+      ),
+    )
       .withContext('recent part: green')
       .toBeTrue();
-    expect(near(pixel(timeToX(now - 1500, now, layout), y, 2), hex(GRAPH_COLORS.trace.off)))
+    expect(
+      near(
+        pixel(timeToX(now - 1500, now, layout), y, 2),
+        hex(GRAPH_COLORS.trace.off),
+      ),
+    )
       .withContext('older part: red')
       .toBeTrue();
     // nothing drawn a lane above
-    expect(near(pixel(timeToX(now - 500, now, layout), y - 20, 2), hex(GRAPH_COLORS.trace.good)))
-      .toBeFalse();
+    expect(
+      near(
+        pixel(timeToX(now - 500, now, layout), y - 20, 2),
+        hex(GRAPH_COLORS.trace.good),
+      ),
+    ).toBeFalse();
   });
 
   it('leaves gaps where there was no clear pitch', () => {
