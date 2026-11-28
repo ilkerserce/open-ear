@@ -131,12 +131,14 @@ export class ExercisePage extends BaseComponent {
       exerciseSettingsDescriptorInput: SettingsControlDescriptor[];
       currentExerciseSettings: ExerciseSettings;
       allAvailableAnswers: string[];
+      hiddenGlobalSettings: ReadonlyArray<string>;
     } = {
       exerciseName: this.state.name,
       currentGlobalSettings: this.state.globalSettings(),
       exerciseSettingsDescriptorInput: this.state.settingsControls, // must be before currentExerciseSettings
       currentExerciseSettings,
       allAvailableAnswers: allAvailableAnswers,
+      hiddenGlobalSettings: this.state.exercise.hiddenGlobalSettings ?? [],
     };
     const modal = await this._modalController.create({
       component: ExerciseSettingsPage,

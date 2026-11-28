@@ -4,10 +4,16 @@ import * as _ from 'lodash';
 import { Subject, firstValueFrom } from 'rxjs';
 import { take } from 'rxjs/operators';
 import * as Tone from 'tone';
-import { Part, Sampler, Transport } from 'tone';
+import { Part, Sampler } from 'tone';
 import { Note } from 'tone/Tone/core/type/NoteUnits';
 import { NormalRange, Seconds, Time } from 'tone/Tone/core/type/Units';
 import { timeoutAsPromise } from '../shared/ts-utility';
+import {
+  SynthInstrumentName,
+  TriggerableInstrument,
+  createSynthInstrument,
+  isSynthInstrumentName,
+} from './synth-instruments';
 
 const DEFAULT_VELOCITY: number = 0.7;
 const DEFAULT_INSTRUMENT_NAME: InstrumentName = 'piano';
@@ -33,7 +39,7 @@ export interface NoteEvent {
 // passing a number means to wait that many ms
 export type PartToPlay = {
   partOrTime: NoteEvent[] | number;
-  instrumentName?: InstrumentName;
+  instrumentName?: PlayableInstrumentName;
   beforePlaying?: () => void;
   afterPlaying?: () => void;
   bpm?: number; // if provided, overrides the general settings for this part only
@@ -77,11 +83,19 @@ type PlayPartResponse = {
 
 export type InstrumentName = keyof typeof samples;
 
+/**
+ * Sampled instruments (selectable by the user) plus synthesized ones (used by specific exercises)
+ * */
+export type PlayableInstrumentName = InstrumentName | SynthInstrumentName;
+
 @Injectable({
   providedIn: 'root',
 })
 export class PlayerService {
-  private _instrumentMap = new Map<InstrumentName, Sampler>();
+  private _instrumentMap = new Map<
+    PlayableInstrumentName,
+    TriggerableInstrument
+  >();
   private _doneLoadingInstrumentPromise: Promise<unknown> = Promise.resolve();
   private _isReady: boolean = false;
   private _currentlyPlaying = new Set<Part>();
@@ -92,7 +106,7 @@ export class PlayerService {
   private _lastPlayed: PartToPlay[] | null = null;
 
   get bpm(): number {
-    return Tone.Transport.bpm.value;
+    return Tone.getTransport().bpm.value;
   }
 
   get lastPlayed() {
@@ -140,7 +154,7 @@ export class PlayerService {
    * */
   async playPart(
     noteEventList: NoteEvent[],
-    instrumentName?: InstrumentName,
+    instrumentName?: PlayableInstrumentName,
   ): Promise<void> {
     this.stopAndClearQueue();
     await (
@@ -222,13 +236,13 @@ export class PlayerService {
   }
 
   setBpm(bpm: number): void {
-    if (Tone.Transport.bpm.value !== bpm) {
-      Tone.Transport.bpm.value = bpm;
+    if (Tone.getTransport().bpm.value !== bpm) {
+      Tone.getTransport().bpm.value = bpm;
     }
   }
 
   private _stopCurrentlyPlayingAndClearTransport(): void {
-    Tone.Transport.stop();
+    Tone.getTransport().stop();
 
     for (let currentlyPlaying of this._currentlyPlaying) {
       currentlyPlaying.dispose();
@@ -236,7 +250,7 @@ export class PlayerService {
     this._currentlyPlaying.clear();
 
     // clearing all existing events on the Transport
-    Transport.cancel(0);
+    Tone.getTransport().cancel(0);
 
     // Signal finish of all playing parts
     for (let onPartFinished$ of this._onPartFinished$Set) {
@@ -245,18 +259,31 @@ export class PlayerService {
     this._onPartFinished$Set.clear();
   }
 
-  /** Loads (downloads and decodes) an instrument's samples ahead of time. Rejects on network errors. */
+  /**
+   * Prepares an instrument ahead of time: downloads and decodes a sampled instrument's samples
+   * (rejects on network errors; a later call retries), or creates a synthesized one (nothing to load).
+   */
   async loadInstrument(
-    name: InstrumentName = DEFAULT_INSTRUMENT_NAME,
+    name: PlayableInstrumentName = DEFAULT_INSTRUMENT_NAME,
   ): Promise<void> {
     await this._loadInstrument(name);
   }
 
-  private async _loadInstrument(name: InstrumentName) {
+  private async _loadInstrument(
+    name: PlayableInstrumentName,
+  ): Promise<TriggerableInstrument> {
     await this._doneLoadingInstrumentPromise;
     let instrument = this._instrumentMap.get(name);
 
     if (instrument) {
+      return instrument;
+    }
+
+    if (isSynthInstrumentName(name)) {
+      // Synthesized on the fly: nothing to download
+      instrument = createSynthInstrument(name);
+      this._instrumentMap.set(name, instrument);
+      this._isReady = true;
       return instrument;
     }
 
@@ -278,7 +305,7 @@ export class PlayerService {
   // returns the expected finish time in seconds
   private async _playPart(
     noteEventList: NoteEvent[],
-    instrumentName: InstrumentName = DEFAULT_INSTRUMENT_NAME,
+    instrumentName: PlayableInstrumentName = DEFAULT_INSTRUMENT_NAME,
     startTimeInSeconds: number = 0,
     bpm?: number,
   ): Promise<PlayPartResponse> {
@@ -332,12 +359,12 @@ export class PlayerService {
     const onPartFinished$ = new Subject<void>();
     this._onPartFinished$Set.add(onPartFinished$);
 
-    Tone.Transport.schedule(() => {
+    Tone.getTransport().schedule(() => {
       onPartFinished$.next();
       this._onPartFinished$Set.delete(onPartFinished$);
     }, stoppingTime);
-    if (Tone.Transport.state !== 'started') {
-      Tone.Transport.start();
+    if (Tone.getTransport().state !== 'started') {
+      Tone.getTransport().start();
     }
 
     return {

@@ -153,6 +153,12 @@ export function fsrsExercise<GAnswer extends string>(
   function handleFinishedAnswering(numberOfMistakes: number): void {
     logic.handleFinishedAnswering?.(numberOfMistakes);
 
+    // This instance didn't give the current question (e.g. it was recreated after a settings change
+    // that kept the question), so there is no card to rate.
+    if (!currentQuestionCard) {
+      return;
+    }
+
     const rating = ((): Grade => {
       if (numberOfMistakes > 0) {
         console.log(

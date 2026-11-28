@@ -5,6 +5,7 @@
   closeIcon="checkmark-outline"
 >
   <ion-list>
+    @if (!hiddenGlobalSettings.includes('instrument')) {
     <ion-item>
       <ion-label>
         Enstrüman
@@ -23,6 +24,7 @@
         }
       </ion-select>
     </ion-item>
+    } @if (!hiddenGlobalSettings.includes('playCadence')) {
     <ion-item>
       <ion-label
         >Kadans çal<app-field-info
@@ -42,6 +44,7 @@
         >
       </ion-select>
     </ion-item>
+    }
     <ion-item>
       <ion-label
         >Sonraki soruyu otomatik çal

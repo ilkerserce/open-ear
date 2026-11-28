@@ -133,6 +133,12 @@ export class ExerciseSettingsPage {
   @Input()
   allAvailableAnswers: string[] = [];
 
+  /**
+   * Global settings that the current exercise doesn't use (see Exercise#hiddenGlobalSettings)
+   * */
+  @Input()
+  hiddenGlobalSettings: ReadonlyArray<string> = [];
+
   getControlDescriptorStream = (
     settings: SettingsControlDescriptor,
   ): Observable<Exercise.ControlDescriptor> => {

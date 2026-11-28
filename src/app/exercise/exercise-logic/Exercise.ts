@@ -2,13 +2,16 @@ import { Type } from '@angular/core';
 import type { Platforms } from '@ionic/core/components';
 import * as _ from 'lodash';
 import { Note } from 'tone/Tone/core/type/NoteUnits';
-import { NoteEvent } from '../../services/player.service';
+import {
+  NoteEvent,
+  PlayableInstrumentName,
+} from '../../services/player.service';
 import {
   OneOrMany,
   StaticOrGetter,
   isValueTruthy,
 } from '../../shared/ts-utility';
-import { Key } from '../utility';
+import { GlobalExerciseSettings, Key } from '../utility';
 import { SettingsConfig } from './settings-config';
 
 type PartToPlay = NoteEvent[] | OneOrMany<Note>;
@@ -61,6 +64,15 @@ export interface NotesQuestion<GAnswer extends string = string>
     }
   > {
   type?: 'notes';
+  /**
+   * Played right before the segments every time the question is played
+   * (unlike the cadence, it is never skipped). Example: a metronome count-in.
+   * */
+  leadIn?: NoteEvent[];
+  /**
+   * Overrides the instrument chosen in the global settings for everything this question plays
+   * */
+  instrument?: PlayableInstrumentName;
 }
 
 export interface YouTubeQuestion<GAnswer extends string = string>
@@ -543,6 +555,17 @@ export interface Exercise<
   readonly alert?: Type<any>; // will be shown when the user opens the exercise
   readonly blackListPlatform?: Platforms;
   readonly settingsConfig: SettingsConfig<GSettings>;
+  /**
+   * Overrides the app-wide defaults of the global settings for this exercise (e.g. a slower tempo)
+   * Saved settings still take precedence.
+   * */
+  readonly defaultGlobalSettings?: Partial<GlobalExerciseSettings>;
+  /**
+   * Global settings that have no effect in this exercise, and are therefore not shown
+   * */
+  readonly hiddenGlobalSettings?: ReadonlyArray<
+    keyof Pick<GlobalExerciseSettings, 'instrument' | 'playCadence'>
+  >;
 
   logic(settings: GSettings): ExerciseLogic<GAnswer>;
 }

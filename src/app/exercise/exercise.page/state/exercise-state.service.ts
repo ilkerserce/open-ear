@@ -11,11 +11,15 @@ import { ActivatedRoute } from '@angular/router';
 import * as _ from 'lodash';
 import { defaults } from 'lodash';
 import { filter, map } from 'rxjs/operators';
+import { ProgressService } from '../../../progress/progress.service';
 import { AnswerReportingService } from '../../../services/answer-reporting.service';
 import { DronePlayerService } from '../../../services/drone-player.service';
 import { ExerciseSettingsDataService } from '../../../services/exercise-settings-data.service';
-import { PartToPlay, PlayerService } from '../../../services/player.service';
-import { ProgressService } from '../../../progress/progress.service';
+import {
+  PartToPlay,
+  PlayableInstrumentName,
+  PlayerService,
+} from '../../../services/player.service';
 import { YouTubePlayerService } from '../../../services/you-tube-player.service';
 import { listenToChanges } from '../../../shared/ts-utility/rxjs/listen-to-changes';
 import Exercise, {
@@ -37,6 +41,13 @@ import { fsrsExercise } from './fsrs-exercise';
 import AnswerList = Exercise.AnswerList;
 import Answer = Exercise.Answer;
 import getAnswerListIterator = Exercise.getAnswerListIterator;
+
+/**
+ * How long the highlight goes off between two highlights of the same answer.
+ * The button border fades out over 300ms, so a shorter gap is not visible.
+ * Still shorter than the shortest beat (300ms at 200 BPM).
+ * */
+const HIGHLIGHT_GAP_MS = 150;
 
 const DEFAULT_EXERCISE_SETTINGS: GlobalExerciseSettings = {
   playCadence: true,
@@ -73,9 +84,10 @@ export class ExerciseStateService<
     this._activatedRoute.snapshot.params['id']!,
   );
 
-  private readonly _globalSettings = signal<GlobalExerciseSettings>(
-    DEFAULT_EXERCISE_SETTINGS,
-  );
+  private readonly _globalSettings = signal<GlobalExerciseSettings>({
+    ...DEFAULT_EXERCISE_SETTINGS,
+    ...this.exercise.defaultGlobalSettings,
+  });
   private readonly _exerciseSettings = signal<GSettings>(
     this.exercise.settingsConfig.defaults,
   );
@@ -260,10 +272,7 @@ export class ExerciseStateService<
         const partToPlay = toSteadyPart(
           toGetter(currentSegment.playOnWrong)(answer),
         );
-        this._notesPlayer.playPart(
-          partToPlay,
-          this._globalSettings().instrument,
-        );
+        this._notesPlayer.playPart(partToPlay, this._instrument);
       }
     }
     if (isRight || this._globalSettings().revealAnswerAfterFirstMistake) {
@@ -368,6 +377,8 @@ export class ExerciseStateService<
         partsToPlay.push(...this._getAfterCorrectAnswerParts());
       }
       await this._notesPlayer.playMultipleParts(partsToPlay);
+      // the after-correct-answer replay above highlights answers, don't leave the last one lit
+      this._setHighlightedAnswer(null);
     }
     await this._afterPlaying();
   }
@@ -461,6 +472,20 @@ export class ExerciseStateService<
 
     if (!this.exerciseLogic().isQuestionValid?.(this._currentQuestion)) {
       this.nextQuestion();
+      return;
+    }
+
+    // The question stays, but settings that only change how it sounds
+    // (e.g. Ritim's click track) are baked into its parts,
+    // so rebuild it from its id with the new settings. The answers so far stay valid.
+    const questionId = this._currentQuestion.id;
+    const rebuiltQuestion =
+      questionId && this.exerciseLogic().getQuestionById?.(questionId);
+    if (
+      rebuiltQuestion &&
+      rebuiltQuestion.segments.length === this._currentQuestion.segments.length
+    ) {
+      this._currentQuestion = rebuiltQuestion;
     }
   }
 
@@ -469,7 +494,11 @@ export class ExerciseStateService<
       this.exercise.id,
     );
     this._globalSettings.set(
-      defaults(savedSettings?.globalSettings, DEFAULT_EXERCISE_SETTINGS),
+      defaults(
+        savedSettings?.globalSettings,
+        this.exercise.defaultGlobalSettings,
+        DEFAULT_EXERCISE_SETTINGS,
+      ),
     );
     this._exerciseSettings.set(
       defaults(
@@ -499,10 +528,7 @@ export class ExerciseStateService<
     if (!partToPlay) {
       return;
     }
-    this._notesPlayer.playPart(
-      toSteadyPart(partToPlay),
-      this._globalSettings().instrument,
-    );
+    this._notesPlayer.playPart(toSteadyPart(partToPlay), this._instrument);
   }
 
   async onQuestionPlayingFinished(): Promise<void> {
@@ -581,10 +607,21 @@ export class ExerciseStateService<
     await this._youtubePlayer.onStop();
   }
 
+  /**
+   * The instrument everything in the current question is played with
+   * */
+  private get _instrument(): PlayableInstrumentName {
+    return (
+      (this._currentQuestion.type !== 'youtube' &&
+        this._currentQuestion.instrument) ||
+      this._globalSettings().instrument
+    );
+  }
+
   private _getCurrentQuestionPartsToPlay(): PartToPlay[] {
-    return this._currentQuestion.segments.map(
+    const segmentParts = this._currentQuestion.segments.map(
       (segment, i: number): PartToPlay => ({
-        instrumentName: this._globalSettings().instrument,
+        instrumentName: this._instrument,
         partOrTime: toSteadyPart(segment.partToPlay),
         beforePlaying: () => {
           this._currentlyPlayingSegments.add(i);
@@ -598,6 +635,25 @@ export class ExerciseStateService<
         playAfter: segment.playAfter,
       }),
     );
+
+    const leadIn =
+      this._currentQuestion.type !== 'youtube' && this._currentQuestion.leadIn;
+    if (!leadIn) {
+      return segmentParts;
+    }
+
+    segmentParts.forEach((part) => {
+      if (!_.isNil(part.playAfter)) {
+        part.playAfter += 1;
+      }
+    });
+    return [
+      {
+        instrumentName: this._instrument,
+        partOrTime: leadIn,
+      },
+      ...segmentParts,
+    ];
   }
 
   private _getAfterCorrectAnswerParts(): PartToPlay[] {
@@ -608,10 +664,10 @@ export class ExerciseStateService<
     return this._currentQuestion.afterCorrectAnswer.map(
       ({ partToPlay, answerToHighlight }): PartToPlay => ({
         beforePlaying: () => {
-          this._highlightedAnswer.set(answerToHighlight || null);
+          this._setHighlightedAnswer(answerToHighlight || null);
         },
         partOrTime: partToPlay,
-        instrumentName: this._globalSettings().instrument,
+        instrumentName: this._instrument,
       }),
     );
   }
@@ -624,7 +680,27 @@ export class ExerciseStateService<
     }
 
     await this._notesPlayer.playMultipleParts(afterCorrectAnswerParts);
+    this._setHighlightedAnswer(null);
+  }
+
+  private _highlightVersion = 0;
+
+  /**
+   * When the same answer is highlighted twice in a row (e.g. a repeated rhythm cell),
+   * the highlight goes off for a moment, so the user sees two flashes instead of one long one.
+   * */
+  private _setHighlightedAnswer(answer: string | null): void {
+    const version = ++this._highlightVersion;
+    if (answer === null || this._highlightedAnswer() !== answer) {
+      this._highlightedAnswer.set(answer);
+      return;
+    }
     this._highlightedAnswer.set(null);
+    setTimeout(() => {
+      if (version === this._highlightVersion) {
+        this._highlightedAnswer.set(answer);
+      }
+    }, HIGHLIGHT_GAP_MS);
   }
 
   private _getAnswerToLabelStringMap() {
