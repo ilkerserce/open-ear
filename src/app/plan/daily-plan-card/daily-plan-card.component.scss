@@ -47,6 +47,10 @@
     --inner-padding-end: 0;
     --background: transparent;
 
+    ion-icon[slot='start'] {
+      margin-inline: 0 12px;
+    }
+
     h3 {
       display: flex;
       flex-wrap: wrap;
