@@ -234,7 +234,13 @@ describe('daily plan generation', () => {
     });
 
     describe('default rule (e.g. Akor Türleri)', () => {
-      const passedIds = ['noteInKey', 'interval', 'chordInKey', 'rhythm'];
+      const passedIds = [
+        'noteInKey',
+        'interval',
+        'chordInKey',
+        'rhythm',
+        'voiceTraining',
+      ];
       function mainForChordType(snapshot: ExerciseSnapshot) {
         return generatePlan(
           inputs({ passedIds, snapshots: { chordTypeInKey: snapshot } }),

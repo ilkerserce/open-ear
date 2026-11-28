@@ -38,6 +38,23 @@
         söyler. Mikrofon kullanır.
       </ion-card-content>
     </ion-card>
+    <ion-card
+      class="akort-entry"
+      button
+      data-test="ses-egitimi-entry"
+      [routerLink]="'/ses-egitimi'"
+    >
+      <ion-card-header>
+        <ion-card-title>
+          <ion-icon name="pulse-outline" aria-hidden="true"></ion-icon>
+          Ses Eğitimi
+        </ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        Bir notayı söylerken sesini canlı bir grafikte gör: hedefe ne kadar
+        yakın olduğunu anında anlarsın. Mikrofon kullanır.
+      </ion-card-content>
+    </ion-card>
     <ion-item [routerLink]="'/ilerleme'" detail="true" lines="full">
       <ion-icon
         slot="start"

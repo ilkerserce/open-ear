@@ -104,7 +104,8 @@ describe(DailyPlanService.name, () => {
     const appIds = TestBed.inject(ExerciseService)
       .getExerciseList()
       .map((e) => e.id);
-    for (const step of CURRICULUM) {
+    // standalone pages (with a route, e.g. Ses Eğitimi) are not in ExerciseService
+    for (const step of CURRICULUM.filter((s) => !s.route)) {
       expect(appIds).toContain(step.exerciseId);
     }
   });

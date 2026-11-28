@@ -1,3 +1,5 @@
+import { VOICE_TRAINING_PROGRESS_ID } from '../progress/standalone-activities';
+
 /**
  * Başlangıçtan ileriye doğru, elle hazırlanmış müfredat.
  *
@@ -52,6 +54,17 @@ export const STRICT_UNLOCK_RULE: UnlockRule = {
   minPracticeDays: 3,
 };
 
+/**
+ * Ses Eğitimi kısa bir ara adımdır: bir oturumda 9-15 nota (= soru) çıkar; 2 ayrı günde
+ * en az 30 nota ve %70 doğru (nota süresinin en az %70'i hedefte) yeterlidir.
+ */
+export const VOICE_TRAINING_UNLOCK_RULE: UnlockRule = {
+  windowDays: 7,
+  minQuestions: 30,
+  minAccuracy: 0.7,
+  minPracticeDays: 2,
+};
+
 export interface CurriculumStep {
   /** `Exercise.id` (ya da ayrı sayfanın ProgressService id'si). */
   exerciseId: string;
@@ -100,6 +113,16 @@ export const CURRICULUM: readonly CurriculumStep[] = [
     hint: 'İlk üç kalıpla başla; rahatlayınca ayarlardan yeni kalıplar ekle.',
     secondsPerQuestion: 9,
     unlock: STRICT_UNLOCK_RULE,
+  },
+  {
+    // Ayrı sayfa: her hedef nota bir "soru" (bkz. ses-egitimi.page.ts).
+    exerciseId: VOICE_TRAINING_PROGRESS_ID,
+    route: '/ses-egitimi',
+    title: 'Ses Eğitimi',
+    why: 'Duyduğun notayı sesinle doğru çıkarmayı öğretir; sesini canlı grafikte görürsün.',
+    // bir nota ~2-3 sn söylenir, dinleme ve hazırlıkla birlikte ~8 sn
+    secondsPerQuestion: 8,
+    unlock: VOICE_TRAINING_UNLOCK_RULE,
   },
   {
     exerciseId: 'chordTypeInKey',

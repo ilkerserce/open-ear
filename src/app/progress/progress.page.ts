@@ -5,6 +5,7 @@ import { ExerciseService } from '../exercise/exercise.service';
 import { ContentPaddingDirective } from '../shared/components/shared-components/content-padding.directive';
 import { DailyStats, Streak, fromDayKey, toDayKey } from './progress.model';
 import { PROGRESS_NOW, ProgressService } from './progress.service';
+import { STANDALONE_ACTIVITY_NAMES } from './standalone-activities';
 
 export interface ExerciseRow {
   id: string;
@@ -207,9 +208,13 @@ export class ProgressPage {
   }
 
   private async _loadExercises(): Promise<void> {
-    const nameById = new Map(
-      this._exerciseService.getExerciseList().map((e) => [e.id, e.name]),
-    );
+    const nameById = new Map([
+      // ayrı sayfalar (örn. Ses Eğitimi); aynı id'li bir alıştırma varsa onun adı geçerli
+      ...Object.entries(STANDALONE_ACTIVITY_NAMES),
+      ...this._exerciseService
+        .getExerciseList()
+        .map((e): [string, string] => [e.id, e.name]),
+    ]);
     const all = await this._progress.getAllExerciseStats();
     const todayKey = toDayKey(this._now());
     const rows: ExerciseRow[] = [];

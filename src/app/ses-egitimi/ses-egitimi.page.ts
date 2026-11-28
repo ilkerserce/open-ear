@@ -1,0 +1,870 @@
+import {
+  Component,
+  OnDestroy,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Config, IonicModule } from '@ionic/angular';
+import { STANDALONE_ACTIVITY_NAMES, VOICE_TRAINING_PROGRESS_ID } from '../progress/standalone-activities';
+import { ProgressService } from '../progress/progress.service';
+import {
+  MicErrorTextOptions,
+  getMicErrorText,
+} from '../services/pitch/mic-error-text';
+import { midiToNoteInfo } from '../services/pitch/note-naming';
+import {
+  PitchDetectionService,
+  PitchReading,
+} from '../services/pitch/pitch-detection.service';
+import { SingFrame } from '../services/pitch/sing-judge';
+import { NoteEvent, PlayerService } from '../services/player.service';
+import { PitchMeterComponent } from '../shared/components/shared-components/pitch-meter/pitch-meter.component';
+import { GUIDE_TONE_FACTORY, GuideTone } from './guide-tone';
+import {
+  GraphView,
+  Readout,
+  deviationCents,
+  expandViewToInclude,
+  formatSignedCents,
+  noteName,
+  noteNameWithLetter,
+  readoutFor,
+  viewAround,
+} from './pitch-graph.logic';
+import { PitchGraphComponent } from './pitch-graph/pitch-graph.component';
+import { GraphSnapshot } from './pitch-graph/pitch-graph.render';
+import {
+  HoldIssue,
+  RangeHoldFinder,
+  checkMeasuredRange,
+  holdIssueText,
+  rangeCheckText,
+} from './range-finder';
+import {
+  INTERVAL_GROUPS,
+  INTERVAL_NAMES,
+  SCALE_PATTERNS,
+  fittingPattern,
+  jumpPairs,
+  jumpsPlan,
+  longNotePlan,
+  nextScaleTonic,
+  pickLongNoteTarget,
+  scalePlan,
+} from './voice-exercises';
+import { RoundPlan, RunPhase, RunPlan, VoiceRun } from './voice-run';
+import { NoteScore, RunSummary, stabilityText, tendencyText } from './voice-scoring';
+import { VoiceTrace } from './voice-trace';
+import {
+  HOLD_SECONDS_OPTIONS,
+  INTERVAL_GROUP_IDS,
+  IntervalGroupId,
+  RANGE_PRESETS,
+  ScalePatternId,
+  VoiceMode,
+  VoiceSettings,
+  toleranceCentsOf,
+} from './voice-training.model';
+import { VoiceTrainingStore } from './voice-training-store.service';
+
+const MIC_ERROR_OPTIONS: MicErrorTextOptions = {
+  purpose: 'Ses Eğitimi söylediğin sesi duyabilmek için mikrofona ihtiyaç duyar.',
+  tapStart: "Başla'ya",
+};
+
+export const MODE_INFO: Record<
+  VoiceMode,
+  { title: string; short: string; description: string; icon: string }
+> = {
+  range: {
+    title: 'Ses aralığını bul',
+    short: 'Ses aralığı',
+    description:
+      'En rahat kalın ve en rahat ince sesini bul. Diğer çalışmalar notaları bu aralığa yerleştirir.',
+    icon: 'resize-outline',
+  },
+  'long-note': {
+    title: 'Uzun nota tut',
+    short: 'Uzun nota',
+    description:
+      'Uygulama bir nota çalar; sen aynı notayı söyleyip birkaç saniye düz tutarsın.',
+    icon: 'remove-outline',
+  },
+  scale: {
+    title: 'Gam',
+    short: 'Gam',
+    description:
+      'Kısa bir nota dizisini önce dinle, sonra sağdan gelen notaları sırayla söyle.',
+    icon: 'stats-chart-outline',
+  },
+  jumps: {
+    title: 'Aralık atlama',
+    short: 'Atlama',
+    description:
+      'İki notayı dinle, sonra ikisini sırayla söyle: bir notadan diğerine atlamayı öğrenirsin.',
+    icon: 'git-commit-outline',
+  },
+  free: {
+    title: 'Serbest',
+    short: 'Serbest',
+    description:
+      'Hedef yok: ne söylersen grafikte ve nota adı olarak görürsün.',
+    icon: 'pulse-outline',
+  },
+};
+
+export const MODE_ORDER: readonly VoiceMode[] = [
+  'range',
+  'long-note',
+  'scale',
+  'jumps',
+  'free',
+];
+
+export type RunState = 'idle' | 'starting' | 'running' | 'results';
+export type RangeStep = 'intro' | 'low' | 'high' | 'done';
+
+/** Readouts use the median of this many latest frames (raw frames flicker). */
+const READOUT_FRAMES = 5;
+/** View used before anything is known (C3 … G4). */
+const DEFAULT_VIEW: GraphView = { low: 48, high: 67 };
+
+export interface NoteResultView {
+  name: string;
+  percent: number;
+  cls: 'good' | 'close' | 'off';
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+/** "Ses Eğitimi": live pitch graph and voice exercises (a standalone page, not a Q&A exercise). */
+@Component({
+  selector: 'app-ses-egitimi',
+  templateUrl: './ses-egitimi.page.html',
+  styleUrls: ['./ses-egitimi.page.scss'],
+  standalone: true,
+  imports: [IonicModule, PitchGraphComponent, PitchMeterComponent],
+})
+export class SesEgitimiPage implements OnDestroy {
+  readonly pitch = inject(PitchDetectionService);
+  private readonly _player = inject(PlayerService);
+  private readonly _progress = inject(ProgressService);
+  private readonly _store = inject(VoiceTrainingStore);
+  private readonly _guideToneFactory = inject(GUIDE_TONE_FACTORY);
+  // iOS mode shows a text next to the back icon (defaults to English "Back")
+  readonly backButtonText =
+    inject(Config).get('mode') === 'ios' ? 'Geri' : null;
+
+  readonly title = STANDALONE_ACTIVITY_NAMES[VOICE_TRAINING_PROGRESS_ID];
+  readonly modeInfo = MODE_INFO;
+  readonly modeOrder = MODE_ORDER;
+  readonly holdOptions = HOLD_SECONDS_OPTIONS;
+  readonly intervalGroupIds = INTERVAL_GROUP_IDS;
+  readonly intervalGroups = INTERVAL_GROUPS;
+  readonly scalePatterns = SCALE_PATTERNS;
+  readonly scalePatternIds: ScalePatternId[] = ['three', 'five', 'octave'];
+  readonly presets = RANGE_PRESETS;
+  readonly presetIds = ['preset-low', 'preset-high'] as const;
+
+  readonly settings = this._store.settings;
+  readonly range = this._store.range;
+  readonly toleranceCents = computed(() => toleranceCentsOf(this.settings()));
+
+  readonly mode = signal<VoiceMode>('long-note');
+  private _modeChosen = false;
+  readonly runState = signal<RunState>('idle');
+  readonly phase = signal<RunPhase | null>(null);
+  readonly needsSilence = signal(false);
+  readonly countIn = signal<number | null>(null);
+  readonly holdProgress = signal(0);
+  readonly roundText = signal<string | null>(null);
+  readonly summary = signal<RunSummary | null>(null);
+  readonly pianoProblem = signal(false);
+  /** The note being aimed at (target, or the nearest note in "Serbest"). */
+  readonly focusMidi = signal<number | null>(null);
+  /** The user's current pitch (median of the latest frames), null if nothing clear. */
+  readonly liveMidi = signal<number | null>(null);
+
+  // range finding
+  readonly rangeStep = signal<RangeStep>('intro');
+  readonly rangeCandidate = signal<number | null>(null);
+  readonly rangeHoldProgress = signal(0);
+  readonly rangeIssue = signal<HoldIssue | null>(null);
+  readonly measuredLow = signal<number | null>(null);
+  readonly rangeProblem = signal<string | null>(null);
+
+  private _run: VoiceRun | null = null;
+  private _lastPlan: RunPlan | null = null;
+  private _trace: VoiceTrace = new VoiceTrace();
+  private _finder: RangeHoldFinder | null = null;
+  private _view: GraphView = DEFAULT_VIEW;
+  private _generation = 0;
+  private _guideTone: GuideTone | null = null;
+  private _playedReference = false;
+  private _lastLongNote: number | null = null;
+  private _lastScaleTonic: number | null = null;
+
+  readonly isBusy = computed(
+    () => this.runState() === 'starting' || this.runState() === 'running',
+  );
+
+  /** The graph animates while the microphone is on. */
+  readonly graphActive = computed(
+    () => this.pitch.isListening() && this.isBusy(),
+  );
+
+  readonly needsRange = computed(
+    () =>
+      !this.range() &&
+      (this.mode() === 'long-note' ||
+        this.mode() === 'scale' ||
+        this.mode() === 'jumps'),
+  );
+
+  readonly rangeText = computed(() => {
+    const range = this.range();
+    return range
+      ? `${noteNameWithLetter(range.low)} – ${noteNameWithLetter(range.high)}`
+      : null;
+  });
+
+  readonly micError = computed(() => {
+    const error = this.pitch.error();
+    return error ? getMicErrorText(error, MIC_ERROR_OPTIONS) : null;
+  });
+
+  readonly phaseView = computed((): { text: string; cls: string } | null => {
+    if (this.runState() === 'starting') {
+      return {
+        text: 'Mikrofon açılıyor… İzin istenirse "İzin ver"e dokun.',
+        cls: 'wait',
+      };
+    }
+    if (this.runState() !== 'running') {
+      return null;
+    }
+    if (this.mode() === 'free' || this.mode() === 'range') {
+      return null;
+    }
+    switch (this.phase()) {
+      case 'listen':
+        return { text: 'Dinle…', cls: 'listen' };
+      case 'get-ready':
+        return this.needsSilence()
+          ? { text: 'Önce bir an sus…', cls: 'wait' }
+          : { text: 'Hazırlan…', cls: 'wait' };
+      case 'count-in':
+        return { text: `Hazır ol: ${this.countIn() ?? ''}`, cls: 'count' };
+      case 'wait-onset':
+        return {
+          text: `Şimdi sen söyle! Sesi ${this.settings().holdSeconds} saniye tut.`,
+          cls: 'go',
+        };
+      case 'sing':
+        return { text: 'Şimdi sen söyle!', cls: 'go' };
+      default:
+        return null;
+    }
+  });
+
+  readonly focusName = computed(() => {
+    const midi = this.focusMidi();
+    return midi === null ? null : noteName(midi);
+  });
+
+  readonly liveName = computed(() => {
+    const midi = this.liveMidi();
+    return midi === null ? null : noteName(midi);
+  });
+
+  /** Deviation of the voice from the focus note (cents), null if either is missing. */
+  readonly liveCents = computed(() => {
+    const live = this.liveMidi();
+    const focus = this.focusMidi();
+    if (live === null || focus === null) {
+      return null;
+    }
+    return deviationCents(
+      live,
+      focus,
+      this.mode() === 'free' || this.mode() === 'range'
+        ? false
+        : this.settings().octaveAgnostic,
+    );
+  });
+
+  readonly readout = computed((): Readout | null => {
+    const cents = this.liveCents();
+    return cents === null ? null : readoutFor(cents, this.toleranceCents());
+  });
+
+  /** For the meter: within ±50 cents only (further away, the readout says how many notes). */
+  readonly meterCents = computed(() => {
+    const cents = this.liveCents();
+    return cents === null || Math.abs(cents) > 100 ? null : cents;
+  });
+
+  readonly meterZone = computed(() => Math.min(50, this.toleranceCents()));
+
+  /** Octave note when the voice is an octave away but counted (octave-agnostic). */
+  readonly octaveNote = computed(() => {
+    const live = this.liveMidi();
+    const focus = this.focusMidi();
+    if (
+      live === null ||
+      focus === null ||
+      !this.settings().octaveAgnostic ||
+      this.mode() === 'free' ||
+      this.mode() === 'range'
+    ) {
+      return null;
+    }
+    const octaves = Math.round((live - focus) / 12);
+    if (octaves === 0) {
+      return null;
+    }
+    return octaves < 0
+      ? `Hedefin ${-octaves === 1 ? 'bir' : -octaves} oktav altında söylüyorsun; bu da doğru sayılır.`
+      : `Hedefin ${octaves === 1 ? 'bir' : octaves} oktav üstünde söylüyorsun; bu da doğru sayılır.`;
+  });
+
+  readonly resultView = computed(() => {
+    const summary = this.summary();
+    if (!summary) {
+      return null;
+    }
+    const total = summary.notes.length;
+    const longNote = this._lastPlan?.mode === 'long-note';
+    const praise =
+      summary.scorePercent >= 85
+        ? 'Harika!'
+        : summary.scorePercent >= 70
+          ? 'Güzel!'
+          : summary.scorePercent >= 40
+            ? 'İyi gidiyor, biraz daha pratik.'
+            : 'Zorlandıysan ayarlardan "Kolay"ı seç ve "Önce dinle"yi açık tut.';
+    return {
+      praise,
+      scorePercent: summary.scorePercent,
+      countText: longNote
+        ? `Sesinin %${summary.scorePercent} kadarı hedefin içindeydi.`
+        : `${total} notanın ${summary.correctCount} tanesi doğru (en az %70'i hedefte).`,
+      notes: summary.notes.map(
+        (n: NoteScore): NoteResultView => ({
+          name: noteName(n.target.midi),
+          percent: Math.round(n.share * 100),
+          cls: n.share >= 0.7 ? 'good' : n.share >= 0.4 ? 'close' : 'off',
+        }),
+      ),
+      meanText:
+        summary.meanCents === null
+          ? null
+          : `${formatSignedCents(summary.meanCents)} sent`,
+      stability:
+        summary.spreadCents === null
+          ? null
+          : `${stabilityText(summary.spreadCents)} (±${Math.round(summary.spreadCents)} sent)`,
+      tendency: summary.tendency ? tendencyText(summary.tendency) : null,
+      longNote,
+    };
+  });
+
+  constructor() {
+    this.pitch.clearError();
+    this._store.load().then(() => {
+      if (!this._modeChosen) {
+        this.mode.set(this._store.range() ? 'long-note' : 'range');
+      }
+    });
+    this.pitch.rawReading$
+      .pipe(takeUntilDestroyed())
+      .subscribe((reading) => this._onFrame(reading));
+    // the microphone stopped by itself (app in the background, unplugged, …): stop the activity
+    effect(
+      () => {
+        const status = this.pitch.status();
+        untracked(() => {
+          if (status === 'error' && this.isBusy()) {
+            this._abortActivity();
+          }
+        });
+      },
+      { allowSignalWrites: true },
+    );
+  }
+
+  // ---------- template API ----------
+
+  /** The graph's data, read once per drawn frame (outside Angular). */
+  readonly graphSource = (now: number): GraphSnapshot => {
+    const run = this._run;
+    const focus = run?.focusTargetAt(now) ?? null;
+    const latest = this._trace.latest;
+    let ghostOffset = 0;
+    if (
+      run &&
+      focus &&
+      latest?.midi != null &&
+      this.settings().octaveAgnostic &&
+      Math.abs(latest.midi - focus.midi) >= 6
+    ) {
+      ghostOffset = Math.round((latest.midi - focus.midi) / 12) * 12;
+    }
+    return {
+      view: this._view,
+      trace: this._trace.points,
+      targets: run?.targets ?? [],
+      references: run?.referenceBlocks ?? [],
+      toleranceCents: run?.plan.toleranceCents ?? this.toleranceCents(),
+      ghostOffset,
+    };
+  };
+
+  selectMode(mode: VoiceMode): void {
+    this._modeChosen = true;
+    if (mode === this.mode()) {
+      return;
+    }
+    this._stopActivity();
+    this.summary.set(null);
+    this.mode.set(mode);
+    this.rangeStep.set('intro');
+    this.rangeProblem.set(null);
+    this._trace = new VoiceTrace();
+    this._view = this._baseView();
+  }
+
+  updateSettings(change: Partial<VoiceSettings>): void {
+    this._store.updateSettings(change);
+  }
+
+  setHoldSeconds(value: unknown): void {
+    this.updateSettings({ holdSeconds: Number(value) as VoiceSettings['holdSeconds'] });
+  }
+
+  toggleIntervalGroup(id: IntervalGroupId, checked: boolean): void {
+    const current = this.settings().intervalGroups;
+    const next = checked
+      ? [...new Set([...current, id])]
+      : current.filter((g) => g !== id);
+    this.updateSettings({ intervalGroups: next.length ? next : current });
+  }
+
+  choosePreset(id: 'preset-low' | 'preset-high'): void {
+    const preset = RANGE_PRESETS[id];
+    this._store.saveRange({ low: preset.low, high: preset.high, source: id });
+    this.rangeProblem.set(null);
+    if (this.mode() === 'range') {
+      this._stopActivity();
+      this.rangeStep.set('done');
+    }
+  }
+
+  /** "Başla" / "Tekrar" (same notes again). Must be called from a tap (iOS). */
+  start(): void {
+    switch (this.mode()) {
+      case 'free':
+        this._startFree();
+        return;
+      case 'range':
+        this.startRangeMeasure();
+        return;
+      default:
+        this._startRun(this._newPlan());
+    }
+  }
+
+  /** "Tekrar": the same notes again. */
+  again(): void {
+    this._startRun(this._lastPlan ?? this._newPlan());
+  }
+
+  /** "Sonraki": new notes (long note: another note; scale: a semitone higher; jumps: new pairs). */
+  next(): void {
+    this._startRun(this._newPlan());
+  }
+
+  stop(): void {
+    this._stopActivity();
+  }
+
+  startRangeMeasure(): void {
+    this.rangeProblem.set(null);
+    this.measuredLow.set(null);
+    this._startRangeStep('low');
+  }
+
+  /** Accepts the found note and goes on ("Devam"). */
+  acceptRangeNote(): void {
+    const note = this.rangeCandidate();
+    if (note === null) {
+      return;
+    }
+    if (this.rangeStep() === 'low') {
+      this.measuredLow.set(note);
+      this._finder = new RangeHoldFinder('high');
+      this.rangeStep.set('high');
+      this._syncRangeSignals();
+      return;
+    }
+    const low = this.measuredLow()!;
+    const check = checkMeasuredRange(low, note);
+    this._stopActivity();
+    if (check.ok) {
+      this._store.saveRange({ ...check.range, source: 'measured' });
+      this.rangeProblem.set(null);
+    } else {
+      this.rangeProblem.set(rangeCheckText(check.reason));
+    }
+    this.rangeStep.set('done');
+  }
+
+  /** Forgets the note found in this step and listens again. */
+  retryRangeNote(): void {
+    this._finder?.reset();
+    this._syncRangeSignals();
+  }
+
+  goToMode(mode: VoiceMode): void {
+    this.selectMode(mode);
+  }
+
+  ionViewWillEnter(): void {
+    // don't greet the user with an old error from a previous visit
+    this.pitch.clearError();
+    this._progress.restartTiming();
+    // download the piano ahead of time (same site, no external request)
+    this._player.loadInstrument('piano').catch(() => undefined);
+  }
+
+  ionViewWillLeave(): void {
+    this._release();
+  }
+
+  ngOnDestroy(): void {
+    this._release();
+  }
+
+  // ---------- activities ----------
+
+  private _newPlan(): RunPlan {
+    const settings = this.settings();
+    const range = this.range() ?? {
+      low: RANGE_PRESETS['preset-low'].low,
+      high: RANGE_PRESETS['preset-low'].high,
+    };
+    switch (this.mode()) {
+      case 'scale': {
+        const patternId = fittingPattern(range, settings.scalePattern);
+        const tonic = nextScaleTonic(
+          range,
+          SCALE_PATTERNS[patternId],
+          this._lastScaleTonic,
+        );
+        this._lastScaleTonic = tonic;
+        return scalePlan(tonic, patternId, settings);
+      }
+      case 'jumps':
+        return jumpsPlan(
+          jumpPairs(range, settings.intervalGroups, Math.random),
+          settings,
+        );
+      default: {
+        const target = pickLongNoteTarget(range, Math.random, this._lastLongNote);
+        this._lastLongNote = target;
+        return longNotePlan(target, settings);
+      }
+    }
+  }
+
+  private _baseView(plan: RunPlan | null = null): GraphView {
+    if (plan) {
+      const midis: number[] = [];
+      for (const round of plan.rounds) {
+        midis.push(...round.targets.map((t) => t.midi));
+      }
+      return viewAround(midis, plan.mode === 'long-note' ? 5 : 3);
+    }
+    const range = this.range();
+    if (this.mode() === 'free' && range) {
+      return viewAround([range.low, range.high], 2);
+    }
+    return DEFAULT_VIEW;
+  }
+
+  private async _startRun(plan: RunPlan): Promise<void> {
+    // synchronously inside the tap (iOS): opens the microphone and resumes the audio system
+    const micReady = this.pitch.start();
+    this._stopActivity(false);
+    const generation = ++this._generation;
+    this.summary.set(null);
+    this.pianoProblem.set(false);
+    this.runState.set('starting');
+    this._lastPlan = plan;
+    this._trace = new VoiceTrace();
+    this._view = this._baseView(plan);
+    const pianoReady = plan.listenFirst
+      ? this._player.loadInstrument('piano').then(
+          () => true,
+          () => false,
+        )
+      : Promise.resolve(true);
+    const [ok, piano] = await Promise.all([micReady, pianoReady]);
+    if (generation !== this._generation) {
+      return;
+    }
+    if (!ok) {
+      this.runState.set('idle');
+      return;
+    }
+    let runPlan = plan;
+    if (!piano) {
+      this.pianoProblem.set(true);
+      runPlan = { ...plan, listenFirst: false };
+    }
+    this._run = new VoiceRun(runPlan, {
+      now: () => performance.now(),
+      playReference: (round) => this._playReference(round),
+    });
+    this._trace = this._run.trace;
+    this._progress.recordActivity(VOICE_TRAINING_PROGRESS_ID);
+    this.runState.set('running');
+    this._run.start();
+    this._syncRunSignals(performance.now());
+  }
+
+  private async _startFree(): Promise<void> {
+    const micReady = this.pitch.start();
+    this._stopActivity(false);
+    const generation = ++this._generation;
+    this.summary.set(null);
+    this.runState.set('starting');
+    this._trace = new VoiceTrace();
+    this._view = this._baseView();
+    const ok = await micReady;
+    if (generation !== this._generation) {
+      return;
+    }
+    this.runState.set(ok ? 'running' : 'idle');
+  }
+
+  private async _startRangeStep(step: 'low' | 'high'): Promise<void> {
+    const micReady = this.pitch.start();
+    this._stopActivity(false);
+    const generation = ++this._generation;
+    this.rangeStep.set(step);
+    this._finder = new RangeHoldFinder(step);
+    this._syncRangeSignals();
+    this._trace = new VoiceTrace();
+    this._view = DEFAULT_VIEW;
+    this.runState.set('starting');
+    const ok = await micReady;
+    if (generation !== this._generation) {
+      return;
+    }
+    if (!ok) {
+      this.runState.set('idle');
+      this.rangeStep.set('intro');
+      return;
+    }
+    this.runState.set('running');
+  }
+
+  private _playReference(round: RoundPlan): void {
+    const events: NoteEvent[] = round.reference.map((note) => ({
+      notes: midiToNoteInfo(note.midi).scientificName as NoteEvent['notes'],
+      time: note.startSec,
+      duration: note.durationSec,
+      velocity: 0.8,
+    }));
+    this._playedReference = true;
+    this._player.playPart(events, 'piano').catch((e) => {
+      console.error(e);
+    });
+  }
+
+  private _onFrame(reading: PitchReading | null): void {
+    if (this.runState() !== 'running') {
+      return;
+    }
+    const frame: SingFrame = {
+      time: reading?.timestamp ?? performance.now(),
+      reading,
+    };
+    const audibleUntil = this._player.getAudibleUntil();
+    const run = this._run;
+    if (run) {
+      run.push(frame, audibleUntil);
+      this._syncRunSignals(frame.time);
+      if (run.phase === 'done' && run.summary) {
+        this._finishRun(run);
+      }
+      return;
+    }
+    const voice = this._trace.push(frame, audibleUntil, () => 'free');
+    this._updateLive(null);
+    if (this._finder && voice) {
+      this._finder.push(voice);
+      this._syncRangeSignals();
+    }
+  }
+
+  /** Median of the latest clear frames, if the newest frame is clear. */
+  private _currentVoice(): number | null {
+    const points = this._trace.points;
+    const last = points[points.length - 1];
+    if (!last || last.midi === null) {
+      return null;
+    }
+    const recent: number[] = [];
+    for (let i = points.length - 1; i >= 0 && recent.length < READOUT_FRAMES; i--) {
+      const p = points[i];
+      if (p.midi === null || last.time - p.time > 250) {
+        break;
+      }
+      recent.push(p.midi);
+    }
+    return median(recent);
+  }
+
+  private _updateLive(focus: number | null): void {
+    const live = this._currentVoice();
+    if (live !== null) {
+      this._view = expandViewToInclude(this._view, [live]);
+    }
+    this.liveMidi.set(live);
+    if (this._run) {
+      this.focusMidi.set(focus);
+    } else {
+      // "Serbest" and range finding: compared with the nearest note
+      this.focusMidi.set(live === null ? null : Math.round(live));
+    }
+  }
+
+  private _syncRunSignals(now: number): void {
+    const run = this._run!;
+    this.phase.set(run.phase);
+    this.needsSilence.set(run.needsSilence);
+    this.countIn.set(run.countInBeatsLeft(now));
+    this.holdProgress.set(run.holdProgress(now));
+    const rounds = run.plan.rounds.length;
+    this.roundText.set(
+      rounds > 1 ? `${Math.min(run.roundIndex + 1, rounds)}/${rounds}` : null,
+    );
+    const focus = run.focusTargetAt(now);
+    this._updateLive(focus?.midi ?? null);
+    this._updateGuideTone(run, now);
+  }
+
+  private _updateGuideTone(run: VoiceRun, now: number): void {
+    const wanted =
+      this.settings().headphones && run.phase === 'sing'
+        ? (run.activeTargetAt(now)?.midi ?? null)
+        : null;
+    if (wanted === null && !this._guideTone) {
+      return;
+    }
+    this._guideTone ??= this._guideToneFactory();
+    this._guideTone.set(wanted);
+  }
+
+  private _finishRun(run: VoiceRun): void {
+    const summary = run.summary!;
+    this._run = null;
+    this._generation++;
+    this._disposeGuideTone();
+    this.pitch.stop();
+    for (const note of summary.notes) {
+      this._progress.recordQuestionAnswered(
+        VOICE_TRAINING_PROGRESS_ID,
+        note.correct,
+      );
+    }
+    this.summary.set(summary);
+    this.phase.set(null);
+    this.liveMidi.set(null);
+    this.runState.set('results');
+  }
+
+  private _syncRangeSignals(): void {
+    const finder = this._finder;
+    this.rangeCandidate.set(finder?.candidate ?? null);
+    this.rangeHoldProgress.set(finder?.progress ?? 0);
+    this.rangeIssue.set(finder?.issue ?? null);
+  }
+
+  /** The microphone stopped by itself during an activity. */
+  private _abortActivity(): void {
+    this._generation++;
+    this._run?.abort();
+    this._run = null;
+    this._disposeGuideTone();
+    if (this._playedReference) {
+      this._player.stopAndClearQueue();
+      this._playedReference = false;
+    }
+    this.phase.set(null);
+    this.liveMidi.set(null);
+    this.runState.set('idle');
+    if (this.mode() === 'range' && this.rangeStep() !== 'done') {
+      this.rangeStep.set('intro');
+    }
+  }
+
+  /** Stops whatever runs (no result); releases the microphone unless `releaseMic` is false. */
+  private _stopActivity(releaseMic = true): void {
+    this._generation++;
+    this._run?.abort();
+    this._run = null;
+    this._disposeGuideTone();
+    if (this._playedReference) {
+      this._player.stopAndClearQueue();
+      this._playedReference = false;
+    }
+    if (releaseMic) {
+      this.pitch.stop();
+    }
+    this.phase.set(null);
+    this.liveMidi.set(null);
+    this.focusMidi.set(null);
+    if (this.runState() !== 'results') {
+      this.runState.set('idle');
+    }
+    if (releaseMic && this.mode() === 'range' && (this.rangeStep() === 'low' || this.rangeStep() === 'high')) {
+      this.rangeStep.set('intro');
+    }
+  }
+
+  private _disposeGuideTone(): void {
+    if (this._guideTone) {
+      this._guideTone.dispose();
+      this._guideTone = null;
+    }
+  }
+
+  private _release(): void {
+    this._stopActivity();
+    this._progress.flush();
+  }
+
+  // ---------- helpers for the template ----------
+
+  noteLabel(midi: number): string {
+    return noteNameWithLetter(midi);
+  }
+
+  intervalName(semitones: number): string {
+    return INTERVAL_NAMES[semitones] ?? `${semitones}`;
+  }
+
+  holdIssueText(issue: HoldIssue): string {
+    return holdIssueText(issue);
+  }
+}

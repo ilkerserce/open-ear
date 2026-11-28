@@ -1,0 +1,492 @@
+<ion-header [translucent]="true">
+  <ion-toolbar [color]="'primary'">
+    <ion-buttons slot="start">
+      <ion-back-button
+        aria-label="Geri"
+        defaultHref="/home"
+        [text]="backButtonText"
+      ></ion-back-button>
+    </ion-buttons>
+    <ion-title>{{ title }}</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true">
+  <div class="ses">
+    <div class="modes" role="group" aria-label="Çalışma seç">
+      @for (id of modeOrder; track id) {
+      <button
+        type="button"
+        class="mode"
+        [class.selected]="mode() === id"
+        [attr.aria-pressed]="mode() === id"
+        [attr.data-test]="'mode-' + id"
+        (click)="selectMode(id)"
+      >
+        <ion-icon [name]="modeInfo[id].icon" aria-hidden="true"></ion-icon>
+        {{ modeInfo[id].short }}
+      </button>
+      }
+    </div>
+
+    <h2 class="mode-title" data-test="mode-title">
+      {{ modeInfo[mode()].title }}
+    </h2>
+    <p class="mode-description">{{ modeInfo[mode()].description }}</p>
+
+    @if (rangeText() && mode() !== 'range') {
+    <p class="range-line" data-test="range-line">
+      Ses aralığın: <strong>{{ rangeText() }}</strong>
+      <button type="button" class="link" (click)="selectMode('range')">
+        Değiştir
+      </button>
+    </p>
+    }
+
+    <!-- ===== Ses aralığını bul ===== -->
+    @if (mode() === 'range') {
+    <section class="range-flow" data-test="range-flow">
+      @switch (rangeStep()) {
+      @case ('intro') {
+      @if (rangeText()) {
+      <p data-test="range-current">
+        Kayıtlı ses aralığın: <strong>{{ rangeText() }}</strong>. İstersen yeniden
+        ölç ya da hazır bir seçenek seç.
+      </p>
+      }
+      <p>Hızlı başlamak için sesine en yakın olanı seç:</p>
+      <div class="presets">
+        @for (id of presetIds; track id) {
+        <ion-button
+          fill="outline"
+          [attr.data-test]="id"
+          (click)="choosePreset(id)"
+        >
+          <span class="preset">
+            <strong>{{ presets[id].label }}</strong>
+            <small>{{ presets[id].description }}</small>
+          </span>
+        </ion-button>
+        }
+      </div>
+      <p>
+        Ya da sesini ölç: önce en rahat <strong>kalın</strong> sesini, sonra en
+        rahat <strong>ince</strong> sesini 2 saniye tutacaksın. Zorlama: rahat
+        çıkan ses yeterli.
+      </p>
+      <ion-button
+        expand="block"
+        size="large"
+        data-test="range-measure"
+        (click)="startRangeMeasure()"
+      >
+        <ion-icon slot="start" name="mic"></ion-icon>
+        Ölçmeye başla
+      </ion-button>
+      }
+      @case ('done') {
+      @if (rangeProblem(); as problem) {
+      <p class="problem" data-test="range-problem">{{ problem }}</p>
+      <ion-button expand="block" (click)="startRangeMeasure()">
+        <ion-icon slot="start" name="refresh"></ion-icon>
+        Tekrar ölç
+      </ion-button>
+      } @else {
+      <div class="range-done" data-test="range-done">
+        <ion-icon name="checkmark-circle" color="success"></ion-icon>
+        <p>
+          Ses aralığın kaydedildi: <strong>{{ rangeText() }}</strong>. Diğer
+          çalışmalar notaları bu aralığa yerleştirir.
+        </p>
+      </div>
+      <ion-button
+        expand="block"
+        data-test="range-continue"
+        (click)="goToMode('long-note')"
+      >
+        <ion-icon slot="start" name="arrow-forward"></ion-icon>
+        Uzun nota tut ile başla
+      </ion-button>
+      <ion-button
+        expand="block"
+        fill="clear"
+        (click)="startRangeMeasure()"
+      >
+        Yeniden ölç
+      </ion-button>
+      }
+      }
+      @default {
+      <p class="range-prompt" data-test="range-prompt" aria-live="polite">
+        @if (rangeStep() === 'low') {
+        En rahat <strong>kalın (pes)</strong> sesinle "aaa" de ve 2 saniye tut.
+        } @else {
+        Şimdi en rahat <strong>ince (tiz)</strong> sesinle "aaa" de ve 2 saniye
+        tut.
+        }
+      </p>
+      }
+      }
+    </section>
+    }
+
+    <!-- ===== Önce ses aralığı gerekiyor ===== -->
+    @if (needsRange()) {
+    <ion-card class="need-range" data-test="need-range">
+      <ion-card-content>
+        <p>
+          Notaları sesine uygun yere koyabilmem için önce ses aralığını bilmem
+          gerek. Sesine en yakın olanı seç ya da ölç:
+        </p>
+        <div class="presets">
+          @for (id of presetIds; track id) {
+          <ion-button
+            fill="outline"
+            [attr.data-test]="'need-' + id"
+            (click)="choosePreset(id)"
+          >
+            {{ presets[id].label }}
+          </ion-button>
+          }
+        </div>
+        <ion-button fill="clear" (click)="selectMode('range')">
+          Sesimi ölç
+        </ion-button>
+      </ion-card-content>
+    </ion-card>
+    }
+
+    @if (!needsRange() && (mode() !== 'range' || rangeStep() === 'low' ||
+    rangeStep() === 'high')) {
+    <section class="live">
+      @if (phaseView(); as view) {
+      <div
+        class="phase"
+        [class]="'phase ' + view.cls"
+        data-test="phase"
+        aria-live="polite"
+      >
+        @if (view.cls === 'listen') {
+        <ion-icon name="ear-outline" aria-hidden="true"></ion-icon>
+        } @else if (view.cls === 'go') {
+        <ion-icon name="mic" aria-hidden="true"></ion-icon>
+        }
+        <span>{{ view.text }}</span>
+        @if (roundText(); as round) {
+        <span class="round">{{ round }}</span>
+        }
+      </div>
+      }
+
+      <div class="graph-wrap" [class.dim]="!pitch.isListening()">
+        <app-pitch-graph
+          data-test="pitch-graph"
+          [source]="graphSource"
+          [active]="graphActive()"
+          label="Ses grafiği: yatay şeritler notalar, yeşil kuşak hedef, akan çizgi senin sesin"
+        ></app-pitch-graph>
+        @if (phase() === 'count-in' && countIn()) {
+        <div class="count-in" aria-hidden="true">{{ countIn() }}</div>
+        }
+      </div>
+
+      @if (mode() === 'long-note' && (phase() === 'sing' || phase() ===
+      'wait-onset')) {
+      <ion-progress-bar
+        class="hold"
+        [value]="holdProgress()"
+        aria-label="Tutma süresi"
+      ></ion-progress-bar>
+      } @if ((mode() === 'range') && pitch.isListening()) {
+      <ion-progress-bar
+        class="hold"
+        [value]="rangeHoldProgress()"
+        aria-label="Tutma süresi"
+      ></ion-progress-bar>
+      }
+
+      <div class="readout" data-test="readout">
+        @if (mode() !== 'free' && mode() !== 'range') {
+        <div class="col">
+          <span class="caption">Hedef</span>
+          <span class="big target" data-test="focus-note">{{
+            focusName() ?? '–'
+          }}</span>
+        </div>
+        }
+        <div class="col">
+          <span class="caption">Sen</span>
+          <span
+            class="big"
+            [class]="'big ' + (readout()?.cls ?? 'none')"
+            data-test="live-note"
+            >{{ liveName() ?? '–' }}</span
+          >
+        </div>
+      </div>
+      <div class="readout-text" data-test="readout-text">
+        @if (readout(); as r) {
+        <span>{{ r.text }}</span>
+        <strong [class]="r.cls">{{ r.hint }}</strong>
+        } @else {
+        <span>&nbsp;</span>
+        }
+      </div>
+      @if (octaveNote(); as note) {
+      <p class="octave-note">{{ note }}</p>
+      }
+      <app-pitch-meter
+        [cents]="meterCents()"
+        [inTuneCents]="meterZone()"
+      ></app-pitch-meter>
+
+      @if (mode() === 'range') {
+      @if (rangeCandidate(); as found) {
+      <p class="found" data-test="range-found">
+        Bulundu: <strong>{{ noteLabel(found) }}</strong>
+      </p>
+      } @else if (rangeIssue()) {
+      <p class="problem" data-test="range-issue">
+        {{ holdIssueText(rangeIssue()!) }}
+      </p>
+      }
+      <div class="actions">
+        <ion-button
+          [disabled]="rangeCandidate() === null"
+          data-test="range-accept"
+          (click)="acceptRangeNote()"
+        >
+          <ion-icon slot="start" name="checkmark"></ion-icon>
+          {{ rangeStep() === 'low' ? 'Devam' : 'Bitir' }}
+        </ion-button>
+        <ion-button fill="outline" (click)="retryRangeNote()">
+          Tekrar dene
+        </ion-button>
+        <ion-button fill="clear" color="medium" (click)="stop()">
+          Vazgeç
+        </ion-button>
+      </div>
+      } @else { @if (resultView(); as result) {
+      <ion-card class="results" data-test="results">
+        <ion-card-header>
+          <ion-card-title>
+            <span class="score" data-test="score">%{{ result.scorePercent }}</span>
+            {{ result.praise }}
+          </ion-card-title>
+        </ion-card-header>
+        <ion-card-content>
+          <p data-test="result-count">{{ result.countText }}</p>
+          @if (!result.longNote) {
+          <div class="notes" data-test="result-notes">
+            @for (note of result.notes; track $index) {
+            <span class="note-chip" [class]="'note-chip ' + note.cls"
+              >{{ note.name }} <small>%{{ note.percent }}</small></span
+            >
+            }
+          </div>
+          }
+          <ul class="stats">
+            @if (result.meanText) {
+            <li>Ortalama sapma: <strong>{{ result.meanText }}</strong></li>
+            } @if (result.stability) {
+            <li>Sabitlik: <strong>{{ result.stability }}</strong></li>
+            }
+          </ul>
+          @if (result.tendency) {
+          <p class="tendency" data-test="tendency">{{ result.tendency }}</p>
+          }
+          <div class="actions">
+            <ion-button data-test="again" (click)="again()">
+              <ion-icon slot="start" name="refresh"></ion-icon>
+              Tekrar
+            </ion-button>
+            <ion-button data-test="next" fill="outline" (click)="next()">
+              Sonraki
+              <ion-icon slot="end" name="arrow-forward"></ion-icon>
+            </ion-button>
+          </div>
+        </ion-card-content>
+      </ion-card>
+      } @else {
+      <ion-button
+        class="toggle"
+        expand="block"
+        size="large"
+        data-test="toggle"
+        [color]="isBusy() ? 'medium' : 'primary'"
+        (click)="isBusy() ? stop() : start()"
+      >
+        <ion-icon slot="start" [name]="isBusy() ? 'stop' : 'mic'"></ion-icon>
+        {{ isBusy() ? 'Durdur' : 'Başla' }}
+      </ion-button>
+      } }
+    </section>
+    }
+
+    @if (pianoProblem()) {
+    <p class="problem">
+      Piyano sesleri yüklenemedi; hedef notayı ekrandan takip et.
+    </p>
+    }
+
+    @if (micError(); as error) {
+    <ion-card class="mic-error" color="warning" data-test="mic-error">
+      <ion-card-header>
+        <ion-card-title>{{ error.title }}</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        @for (line of error.body; track line) {
+        <p>{{ line }}</p>
+        }
+      </ion-card-content>
+    </ion-card>
+    }
+
+    <ion-accordion-group class="extras">
+      <ion-accordion value="settings">
+        <ion-item slot="header">
+          <ion-icon slot="start" name="options-outline" aria-hidden="true"></ion-icon>
+          <ion-label>Ayarlar</ion-label>
+        </ion-item>
+        <div slot="content" class="settings" data-test="settings">
+          <div class="setting">
+            <div class="setting-title">Zorluk (ne kadar yakın sayılsın)</div>
+            <ion-segment
+              [value]="settings().tolerance"
+              (ionChange)="updateSettings({ tolerance: $any($event.detail.value) })"
+            >
+              <ion-segment-button value="easy">Kolay ±50</ion-segment-button>
+              <ion-segment-button value="medium">Orta ±30</ion-segment-button>
+              <ion-segment-button value="hard">Zor ±15</ion-segment-button>
+            </ion-segment>
+          </div>
+          <div class="setting">
+            <div class="setting-title">Tempo (Gam ve Atlama)</div>
+            <ion-segment
+              [value]="settings().tempo"
+              (ionChange)="updateSettings({ tempo: $any($event.detail.value) })"
+            >
+              <ion-segment-button value="slow">Yavaş</ion-segment-button>
+              <ion-segment-button value="medium">Orta</ion-segment-button>
+              <ion-segment-button value="fast">Hızlı</ion-segment-button>
+            </ion-segment>
+          </div>
+          <div class="setting">
+            <div class="setting-title">Tutma süresi (Uzun nota)</div>
+            <ion-segment
+              [value]="'' + settings().holdSeconds"
+              (ionChange)="setHoldSeconds($event.detail.value)"
+            >
+              @for (s of holdOptions; track s) {
+              <ion-segment-button [value]="'' + s">{{ s }} sn</ion-segment-button>
+              }
+            </ion-segment>
+          </div>
+          <div class="setting">
+            <div class="setting-title">Gam uzunluğu</div>
+            <ion-segment
+              [value]="settings().scalePattern"
+              (ionChange)="updateSettings({ scalePattern: $any($event.detail.value) })"
+            >
+              <ion-segment-button value="three">Kısa</ion-segment-button>
+              <ion-segment-button value="five">Orta</ion-segment-button>
+              <ion-segment-button value="octave">Uzun</ion-segment-button>
+            </ion-segment>
+            <p class="setting-note">
+              {{ scalePatterns[settings().scalePattern].label }}
+            </p>
+          </div>
+          <div class="setting">
+            <div class="setting-title">Atlamalar</div>
+            @for (id of intervalGroupIds; track id) {
+            <ion-item lines="none">
+              <ion-checkbox
+                labelPlacement="end"
+                justify="start"
+                [checked]="settings().intervalGroups.includes(id)"
+                (ionChange)="toggleIntervalGroup(id, $event.detail.checked)"
+                >{{ intervalGroups[id].label }}</ion-checkbox
+              >
+            </ion-item>
+            }
+          </div>
+          <ion-item lines="none">
+            <ion-toggle
+              [checked]="settings().listenFirst"
+              (ionChange)="updateSettings({ listenFirst: $event.detail.checked })"
+              >Önce dinle</ion-toggle
+            >
+          </ion-item>
+          <p class="setting-note">
+            Açıkken uygulama hedef notaları önce piyanoyla çalar.
+          </p>
+          <ion-item lines="none">
+            <ion-toggle
+              [checked]="settings().octaveAgnostic"
+              (ionChange)="updateSettings({ octaveAgnostic: $event.detail.checked })"
+              >Oktav fark etmesin</ion-toggle
+            >
+          </ion-item>
+          <p class="setting-note">
+            Aynı notayı daha kalın ya da daha ince (bir oktav aşağıda ya da
+            yukarıda) söylersen de doğru sayılır.
+          </p>
+          <ion-item lines="none">
+            <ion-toggle
+              data-test="headphones-toggle"
+              [checked]="settings().headphones"
+              (ionChange)="updateSettings({ headphones: $event.detail.checked })"
+              >Kulaklık takılı</ion-toggle
+            >
+          </ion-item>
+          <p class="setting-note">
+            Açıksa sen söylerken hedef nota hafifçe çalar. Yalnızca kulaklık
+            takılıyken aç: hoparlörden çıkan sesi mikrofon duyar ve senin sesin
+            sanar.
+          </p>
+        </div>
+      </ion-accordion>
+      <ion-accordion value="help">
+        <ion-item slot="header">
+          <ion-icon slot="start" name="help-circle-outline" aria-hidden="true"></ion-icon>
+          <ion-label>Grafik nasıl okunur?</ion-label>
+        </ion-item>
+        <div slot="content" class="help" data-test="help">
+          <p>
+            <strong>Şeritler:</strong> Her yatay şerit bir notadır. Yukarı
+            çıktıkça ses incelir, aşağı indikçe kalınlaşır. Soldaki adlar
+            notaların adıdır; biraz daha koyu çizgi her yeni "Do"yu gösterir.
+          </p>
+          <p>
+            <strong>Yeşil kuşak:</strong> Söylemen gereken nota. Sağdan gelir;
+            dikey çizgiye geldiğinde o notayı söyle (karaoke gibi).
+          </p>
+          <p>
+            <strong>Akan çizgi:</strong> Senin sesin. Yeşil: tam. Turuncu: yakın.
+            Kırmızı: uzak. Çizgide boşluk varsa o an net bir ses duyulmamıştır.
+          </p>
+          <p>
+            <strong>Gri kutular:</strong> Uygulamanın çaldığı notalar
+            ("Dinle…"). Uygulamanın kendi sesi hiçbir zaman senin sesin gibi
+            çizilmez ya da puanlanmaz. "Şimdi sen söyle!" yazısını bekle.
+          </p>
+          <p>
+            <strong>Kulaklık önerilir:</strong> Böylece piyano sesi mikrofona
+            karışmaz. Kulaklıkla "Kulaklık takılı" ayarını açıp söylerken hafif
+            bir yardımcı ses de duyabilirsin.
+          </p>
+          <p>
+            Ses yalnızca bu cihazda işlenir; kaydedilmez ve hiçbir yere
+            gönderilmez.
+          </p>
+        </div>
+      </ion-accordion>
+    </ion-accordion-group>
+
+    <p class="footnote">
+      <ion-icon name="headset-outline" aria-hidden="true"></ion-icon>
+      Kulaklık takman önerilir. Ses yalnızca bu cihazda işlenir; hiçbir yere
+      gönderilmez.
+    </p>
+  </div>
+</ion-content>
