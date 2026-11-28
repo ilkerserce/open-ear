@@ -11,10 +11,10 @@ import { ActivatedRoute } from '@angular/router';
 import * as _ from 'lodash';
 import { defaults } from 'lodash';
 import { filter, map } from 'rxjs/operators';
+import { ProgressService } from '../../../progress/progress.service';
 import { AnswerReportingService } from '../../../services/answer-reporting.service';
 import { DronePlayerService } from '../../../services/drone-player.service';
 import { ExerciseSettingsDataService } from '../../../services/exercise-settings-data.service';
-import { ProgressService } from '../../../progress/progress.service';
 import {
   PartToPlay,
   PlayableInstrumentName,
@@ -42,8 +42,12 @@ import AnswerList = Exercise.AnswerList;
 import Answer = Exercise.Answer;
 import getAnswerListIterator = Exercise.getAnswerListIterator;
 
-/** How long the highlight goes off between two highlights of the same answer */
-const HIGHLIGHT_GAP_MS = 90;
+/**
+ * How long the highlight goes off between two highlights of the same answer.
+ * The button border fades out over 300ms, so a shorter gap is not visible.
+ * Still shorter than the shortest beat (300ms at 200 BPM).
+ * */
+const HIGHLIGHT_GAP_MS = 150;
 
 const DEFAULT_EXERCISE_SETTINGS: GlobalExerciseSettings = {
   playCadence: true,

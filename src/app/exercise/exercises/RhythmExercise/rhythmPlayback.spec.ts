@@ -546,7 +546,7 @@ describe('rhythm playback timing (rendered with Tone.Offline)', () => {
     ]);
     // the highlight doesn't stay on after playing
     expect(state.highlightedAnswer()).toBeNull();
-    await timeoutAsPromise(150);
+    await timeoutAsPromise(250);
     expect(state.highlightedAnswer()).toBeNull();
   });
 
@@ -566,13 +566,13 @@ describe('rhythm playback timing (rendered with Tone.Offline)', () => {
     expect(state.highlightedAnswer()).toBe('quarter');
     replay[1].beforePlaying!();
     expect(state.highlightedAnswer()).toBeNull();
-    await timeoutAsPromise(150);
+    await timeoutAsPromise(250);
     expect(state.highlightedAnswer()).toBe('quarter');
     replay[2].beforePlaying!();
     expect(state.highlightedAnswer()).toBe('eighths');
     replay[3].beforePlaying!();
     expect(state.highlightedAnswer()).toBeNull();
-    await timeoutAsPromise(150);
+    await timeoutAsPromise(250);
     expect(state.highlightedAnswer()).toBe('eighths');
   });
 
@@ -617,6 +617,52 @@ describe('rhythm playback timing (rendered with Tone.Offline)', () => {
     // but it sounds with the new settings
     expect(hasPulse()).toBeFalse();
     expect(question().afterCorrectAnswer).toBeUndefined();
+  });
+
+  describe('in learning mode (adaptive)', () => {
+    const cardsStorageKey = 'cards_rhythm';
+    beforeEach(() => localStorage.removeItem(cardsStorageKey));
+    afterEach(() => localStorage.removeItem(cardsStorageKey));
+
+    it('answering still works after a settings change that keeps the question', async () => {
+      const bar: RhythmCellId[] = ['quarter', 'eighths', 'quarter-rest'];
+      const exercise: Exercise = {
+        ...fixedBarExercise(
+          bar,
+          { pulseDuringRhythm: true, playAfterCorrectAnswer: true },
+          80,
+        ),
+        defaultGlobalSettings: { bpm: 80, adaptive: true },
+      };
+      const { state, played } = await setUpExerciseScreen(exercise);
+      expect(state.globalSettings().adaptive).toBeTrue();
+      const questionId = state.currentQuestion.id;
+
+      // opening and closing the settings: the exercise logic (and its learning-mode wrapper) is recreated
+      state.updateSettings({
+        globalSettings: state.globalSettings(),
+        exerciseSettings: {
+          ...rhythmExercise.settingsConfig.defaults,
+          includedAnswers: _.uniq(bar),
+          numberOfSegments: bar.length,
+          pulseDuringRhythm: false,
+          playAfterCorrectAnswer: true,
+        },
+      });
+      expect(state.currentQuestion.id).toBe(questionId);
+
+      const playedBefore = played.length;
+      expect(() => {
+        for (const cell of bar) {
+          expect(state.answer(cell)).toBeTrue();
+        }
+      }).not.toThrow();
+      expect(state.isQuestionCompleted).toBeTrue();
+      await timeoutAsPromise();
+      // the replay after the correct answer still runs
+      expect(played.length).toBe(playedBefore + 1);
+      expect(_.last(played)!.length).toBe(bar.length);
+    });
   });
 
   it('tapping an answer after the question is done plays that cell on the percussion kit', async () => {
