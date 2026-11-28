@@ -230,7 +230,7 @@ export class SingPanelComponent implements OnDestroy {
       case 'completed':
         return "Bu soru tamam. Devam etmek için Sonraki'ye dokun.";
       case 'stuck-waiting':
-        return 'Ortamda sürekli bir ses var. Mümkünse sessiz bir yere geç ya da yine de dinlememi iste.';
+        return 'Ortamda sürekli bir ses var (TV, müzik…). Onu kapat ya da kulaklık tak; ses kesilince dinlemeye başlarım.';
       case 'too-slow':
         return 'Cihaz sesi yeterince sık analiz edemiyor. Diğer uygulamaları ve sekmeleri kapatıp bekle.';
       default:
@@ -357,14 +357,6 @@ export class SingPanelComponent implements OnDestroy {
   /** Releases the microphone (leaving the page, opening the settings). */
   stopListening(): void {
     this.pitch.stop();
-  }
-
-  /** Skips the moment of silence when a constant sound in the room never lets it come. */
-  listenAnyway(): void {
-    if (this._judge?.listenAnyway()) {
-      this._judgePhase.set(this._judge.phase);
-      this._stuckWaiting.set(false);
-    }
   }
 
   /** Another attempt at the same question. */

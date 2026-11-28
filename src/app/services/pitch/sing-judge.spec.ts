@@ -434,79 +434,41 @@ describe('SingJudge', () => {
     });
   });
 
-  describe('a constant sound in the room ("Yine de dinle")', () => {
-    /** A hum that keeps the judge waiting for silence until it offers to listen anyway. */
-    function stuckOnHum(midi: number, rms = 0.05): Driver {
+  describe('a constant sound in the room (there is no way to skip the silence)', () => {
+    it('a constant hum at the target pitch never produces any result, however long it lasts', () => {
       const driver = newDriver('medium');
-      driver.feed(SING_STUCK_WAITING_MS + 200, () => voiced(midi, 0.95, rms));
-      expect(driver.judge.isStuckWaitingForQuiet).toBeTrue();
-      expect(driver.judge.listenAnyway()).toBeTrue();
-      return driver;
-    }
-
-    it('the hum itself is never judged, even 10 cents from the target', () => {
-      const driver = stuckOnHum(52.1);
-      driver.feed(SING_TIMEOUT_MS + 1000, () => voiced(52.1));
-      expect(driver.results.map((r) => r.kind)).toEqual(['silence']);
-    });
-
-    it('a hum at a fifth from the target is not a wrong note', () => {
-      const driver = stuckOnHum(59); // B against E
-      driver.feed(SING_TIMEOUT_MS + 1000, (_t, i) =>
-        voiced(59 + (i % 2 ? 0.05 : -0.05), 0.95, 0.05 * (i % 3 ? 1 : 1.3)),
+      // E3 hum (the target), slightly wobbling and getting louder (the phone lifted to the mouth)
+      driver.feed(30_000, (t, i) =>
+        voiced(52 + (i % 2 ? 0.05 : -0.05), 0.95, 0.05 * (1 + t / 10_000)),
       );
-      expect(driver.results.map((r) => r.kind)).toEqual(['silence']);
+      expect(driver.results).toEqual([]);
+      expect(driver.judge.phase).toBe('waiting-quiet');
+      expect(driver.judge.isStuckWaitingForQuiet).toBeTrue();
+      expect('listenAnyway' in driver.judge).toBeFalse();
     });
 
-    it('the user singing the hummed note clearly louder is judged', () => {
-      const driver = stuckOnHum(52.1);
-      driver.feed(400, () => voiced(52.1));
-      driver.feed(800, () => voiced(52, 0.95, 0.15)); // ~+10 dB
-      expect(driver.results.map((r) => r.kind)).toEqual(['correct']);
-    });
-
-    it('after the hum stops, the user is judged as usual (also at the same level)', () => {
-      const driver = stuckOnHum(52.1);
-      driver.silence(500);
-      driver.hold(52, 800);
-      expect(driver.results.map((r) => r.kind)).toEqual(['correct']);
-    });
-
-    it('a different note sung over the hum is judged', () => {
-      const driver = stuckOnHum(59);
-      driver.hold(52, 800);
-      expect(driver.results.map((r) => r.kind)).toEqual(['correct']);
-    });
-
-    it('waiting for silence that never comes is reported, and listening can start anyway', () => {
+    it('waiting for silence that never comes is reported; once the sound stops, the user is judged as usual', () => {
       const driver = newDriver();
-      expect(driver.judge.listenAnyway()).toBeFalse(); // nothing heard yet
       driver.hold(43, SING_STUCK_WAITING_MS - 200); // a G2 hum
       expect(driver.judge.phase).toBe('waiting-quiet');
       expect(driver.judge.isStuckWaitingForQuiet).toBeFalse();
       driver.hold(43, 400);
       expect(driver.judge.isStuckWaitingForQuiet).toBeTrue();
-      expect(driver.judge.listenAnyway()).toBeTrue();
+      driver.hold(52, 2000); // singing over the hum is not judged either
+      expect(driver.results).toEqual([]);
+      driver.silence(400); // the TV is turned off
       expect(driver.judge.phase).toBe('ready');
-      driver.hold(52, 800); // the user sings E over (louder than) the hum
+      expect(driver.judge.isStuckWaitingForQuiet).toBeFalse();
+      driver.hold(52, 800);
       expect(driver.results.map((r) => r.kind)).toEqual(['correct']);
     });
 
-    it("cannot skip the app's own sound: not while it plays, and a new playback blocks again", () => {
+    it("is not reported while the app's own sound plays", () => {
       const driver = newDriver();
       driver.audibleUntil = () => Infinity;
       driver.hold(52, SING_STUCK_WAITING_MS + 1000);
       expect(driver.judge.phase).toBe('blocked');
       expect(driver.judge.isStuckWaitingForQuiet).toBeFalse();
-      expect(driver.judge.listenAnyway()).toBeFalse();
-
-      const end = driver.time;
-      driver.audibleUntil = () => end;
-      driver.hold(43, SING_GUARD_MARGIN_MS + SING_STUCK_WAITING_MS + 200);
-      expect(driver.judge.listenAnyway()).toBeTrue();
-      driver.audibleUntil = () => Infinity; // "Tekrar dinle"
-      driver.hold(52, 2000);
-      expect(driver.judge.phase).toBe('blocked');
       expect(driver.results).toEqual([]);
     });
   });

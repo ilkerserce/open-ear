@@ -450,15 +450,18 @@ describe('Söyle on the exercise page (SingPanelComponent)', () => {
     expect(word()).toBe('Pes');
   });
 
-  it('under a constant sound in the room it offers "Yine de dinle", which still waits for the app sound', async () => {
+  it('under a constant sound in the room it only explains: no bypass, nothing judged or recorded', async () => {
     await setUp(singBackExercise);
     await openMic();
-    const hum = 48 + ((target().pitchClass + 3) % 12);
-    emit(5600, hum); // a hum that never stops
-    expect(text('sing-prompt')).toContain('Ortamda sürekli bir ses var');
-    expect(query('sing-listen-anyway')).not.toBeNull();
-    query('sing-listen-anyway')!.click();
-    fixture.detectChanges();
+    const answer = spyOn(state, 'answer').and.callThrough();
+    emit(20_000, 48 + target().pitchClass); // a hum right at the target note that never stops
+    expect(text('sing-prompt')).toContain('Ortamda sürekli bir ses var (TV, müzik…)');
+    expect(text('sing-prompt')).toContain('kulaklık tak');
+    expect(el().querySelector('ion-button[data-test="sing-listen-anyway"]')).toBeNull();
+    expect(el().textContent).not.toContain('Yine de dinle');
+    expect(query('sing-result')).toBeNull();
+    expect(answer).not.toHaveBeenCalled();
+    emit(400, null); // the sound stops
     expect(text('sing-prompt')).toBe('Şimdi söyle!');
     emit(800, 48 + target().pitchClass);
     expect(text('sing-result-title')).toBe('Doğru!');

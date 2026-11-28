@@ -60,16 +60,6 @@
     >
       {{ prompt() }}
     </div>
-    @if (phase() === "stuck-waiting") {
-      <ion-button
-        (click)="listenAnyway()"
-        fill="outline"
-        data-test="sing-listen-anyway"
-      >
-        <ion-icon slot="start" name="mic"></ion-icon>
-        Yine de dinle
-      </ion-button>
-    }
   }
 
   @if (pitch.isListening() && !resultView()) {
