@@ -10,8 +10,12 @@ const chromeLauncher = require("karma-chrome-launcher");
  * Akort (tuner) tests run the real Web Audio pipeline, which needs a running AudioContext.
  * Headless Chrome keeps AudioContexts suspended until a user gesture, so every Chrome launcher
  * gets the autoplay flag (it only affects media autoplay, nothing else).
+ * With autoplay allowed, test runs would play the piano out loud, so every launcher is also muted:
+ * --mute-audio only silences the output device; Web Audio processing, analysers and the fake
+ * microphone keep working.
  */
-const AUDIO_FLAGS = ["--autoplay-policy=no-user-gesture-required"];
+const MUTE_FLAG = "--mute-audio";
+const AUDIO_FLAGS = ["--autoplay-policy=no-user-gesture-required", MUTE_FLAG];
 
 function withExtraFlags(BaseLauncher, extraFlags) {
   function Launcher(baseBrowserDecorator, args) {
@@ -93,6 +97,7 @@ module.exports = function (config) {
       ChromeHeadlessFakeMic: {
         base: "ChromeHeadless",
         flags: [
+          MUTE_FLAG,
           "--use-fake-ui-for-media-stream",
           "--use-fake-device-for-media-stream",
           `--use-file-for-fake-audio-capture=${fakeMicWav}`,
