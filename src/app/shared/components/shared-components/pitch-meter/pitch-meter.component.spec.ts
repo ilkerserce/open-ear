@@ -51,4 +51,17 @@ describe('PitchMeterComponent', () => {
       el.querySelector('[role="meter"]')!.getAttribute('aria-valuenow'),
     ).toBeNull();
   });
+
+  it('can show a wider range (e.g. the distance to a target with a ±50 cents tolerance)', () => {
+    fixture.componentRef.setInput('rangeCents', 100);
+    const el = render(-80, 50);
+    const zone = el.querySelector('.in-tune-zone') as HTMLElement;
+    expect(zone.style.left).toBe('25%');
+    expect(zone.style.width).toBe('50%');
+    expect((el.querySelector('.needle') as HTMLElement).style.left).toBe('10%');
+    expect(activeWord(el)).toBe('Pes');
+    expect(
+      el.querySelector('[role="meter"]')!.getAttribute('aria-valuemin'),
+    ).toBe('-100');
+  });
 });

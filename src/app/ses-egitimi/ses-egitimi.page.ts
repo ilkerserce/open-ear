@@ -23,7 +23,7 @@ import {
   PitchDetectionService,
   PitchReading,
 } from '../services/pitch/pitch-detection.service';
-import { SingFrame } from '../services/pitch/sing-judge';
+import { SING_STUCK_WAITING_MS, SingFrame } from '../services/pitch/sing-judge';
 import { NoteEvent, PlayerService } from '../services/player.service';
 import { PitchMeterComponent } from '../shared/components/shared-components/pitch-meter/pitch-meter.component';
 import {
@@ -152,7 +152,7 @@ const DEFAULT_VIEW: GraphView = { low: 48, high: 67 };
  * After this long of a constant sound keeping the guard closed, the user is told about it. There
  * is deliberately no "listen anyway" button: the sound would be scored as the user's voice.
  */
-export const AMBIENT_HINT_MS = 5000;
+export const AMBIENT_HINT_MS = SING_STUCK_WAITING_MS;
 export const AMBIENT_HINT_TEXT =
   'Ortamda sürekli bir ses var (TV, müzik…). Onu kapat ya da kulaklık tak; ses kesilince dinlemeye başlarım.';
 /** The results show the whole last round, at most this long. */

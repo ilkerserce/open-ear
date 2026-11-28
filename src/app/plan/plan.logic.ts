@@ -45,6 +45,8 @@ export const REVIEW_AFTER_DAYS = 3;
 export const LONG_GAP_DAYS = 7;
 
 export const MIN_BLOCKS = 3;
+/** İsteğe bağlı yan bölüm yalnızca plan bu sayının altındaysa eklenir. */
+export const MAX_BLOCKS = 4;
 /** Soru sayıları bu adımlara yuvarlanır; en az bu kadar olur. */
 export const QUESTION_STEP = 5;
 export const MIN_BLOCK_QUESTIONS = 5;
@@ -60,6 +62,7 @@ export const BLOCK_SHARES: Record<PlanBlockKind, number> = {
   variety: 0.15,
   extra: 0.15,
   preview: 0.1,
+  side: 0.1,
 };
 
 // ---------- Girdi / çıktı tipleri ----------
@@ -175,8 +178,10 @@ export interface CurriculumPosition {
 /**
  * Müfredatta kullanıcının yerini bulur. Adımlar sırayla geçilir: bir adım,
  * daha önce geçildiyse ya da şu an sağlamsa geçilmiş sayılır; ilk geçilmemiş
- * adım "güncel" olur. Geçilmiş adımlar kaydedilir, böylece sonradan o konuya
+ * ZORUNLU adım "güncel" olur. Geçilmiş adımlar kaydedilir, böylece sonradan o konuya
  * daha az çalışılsa da ilerleme geri alınmaz.
+ * İsteğe bağlı adımlar (CurriculumStep.optional) sırayı hiç engellemez: atlanırlar;
+ * sağlamlarsa yalnızca bilgi olarak geçilmiş sayılırlar.
  */
 export function findCurriculumPosition(inputs: PlanInputs): CurriculumPosition {
   const available = new Set(inputs.availableIds);
@@ -189,19 +194,36 @@ export function findCurriculumPosition(inputs: PlanInputs): CurriculumPosition {
   let allSolid = true;
   for (let i = 0; i < steps.length; i++) {
     const id = steps[i].exerciseId;
-    if (
+    const isPassed =
       alreadyPassed.has(id) ||
       (inputs.hasAnyData &&
-        isSolid(
-          inputs.snapshots[id] ?? EMPTY_SNAPSHOT,
-          unlockRuleOf(steps[i]),
-        ))
-    ) {
+        isSolid(inputs.snapshots[id] ?? EMPTY_SNAPSHOT, unlockRuleOf(steps[i])));
+    if (steps[i].optional) {
+      if (isPassed) {
+        passed.add(id);
+      }
+      continue; // never blocks the steps after it
+    }
+    if (isPassed) {
       passed.add(id);
     } else {
       currentIndex = i;
       allSolid = false;
       break;
+    }
+  }
+  // İsteğe bağlı adımların sağlamlığı nerede olursa olsun kaydedilir (yalnızca bilgi).
+  if (inputs.hasAnyData) {
+    for (const step of steps) {
+      if (
+        step.optional &&
+        isSolid(
+          inputs.snapshots[step.exerciseId] ?? EMPTY_SNAPSHOT,
+          unlockRuleOf(step),
+        )
+      ) {
+        passed.add(step.exerciseId);
+      }
     }
   }
   // Sonraki (henüz ulaşılmamış) adımlarda daha önce geçilmiş olanlar korunur.
@@ -278,7 +300,12 @@ export function generatePlan(inputs: PlanInputs): GeneratedPlan {
       index,
       days: daysSincePracticed(snapshotOf(step.exerciseId), today),
     }));
+  /**
+   * Zorunlu adım: açık mı. İsteğe bağlı adım: zorunlu ilerleme onun yerine ulaştı mı
+   * (güncel adım her zaman zorunludur, bu yüzden isteğe bağlı adım için "<" demektir).
+   */
   const unlocked = (c: Candidate) => allSolid || c.index <= currentIndex;
+  const mandatory = (c: Candidate) => !c.step.optional;
   /** En uzun süredir çalışılmayandan başlayarak; eşitlikte müfredat sırası. */
   const stalestFirst = (a: Candidate, b: Candidate) =>
     (b.days ?? 0) - (a.days ?? 0) || a.index - b.index;
@@ -287,11 +314,11 @@ export function generatePlan(inputs: PlanInputs): GeneratedPlan {
   let main: Candidate;
   if (allSolid) {
     // Hepsi sağlam: en uzun süredir çalışılmayanı tazele.
-    main = candidates().filter((c) => c.days !== null).sort(stalestFirst)[0] ?? {
-      step: steps[0],
-      index: 0,
-      days: null,
-    };
+    const firstMandatory = candidates().find(mandatory);
+    main = candidates()
+      .filter((c) => mandatory(c) && c.days !== null)
+      .sort(stalestFirst)[0] ??
+      firstMandatory ?? { step: steps[0], index: 0, days: null };
   } else {
     main = {
       step: steps[currentIndex],
@@ -327,6 +354,7 @@ export function generatePlan(inputs: PlanInputs): GeneratedPlan {
   const weak = candidates()
     .filter(
       (c) =>
+        mandatory(c) &&
         unlocked(c) &&
         !used.has(c.step.exerciseId) &&
         isWeak(snapshotOf(c.step.exerciseId)),
@@ -349,6 +377,7 @@ export function generatePlan(inputs: PlanInputs): GeneratedPlan {
   const reviewList = candidates()
     .filter(
       (c) =>
+        mandatory(c) &&
         unlocked(c) &&
         !used.has(c.step.exerciseId) &&
         c.step.exerciseId !== VARIETY_EXERCISE_ID &&
@@ -383,7 +412,11 @@ export function generatePlan(inputs: PlanInputs): GeneratedPlan {
   while (blocks.length < MIN_BLOCKS) {
     const extraList = candidates()
       .filter(
-        (c) => unlocked(c) && !used.has(c.step.exerciseId) && c.days !== null,
+        (c) =>
+          mandatory(c) &&
+          unlocked(c) &&
+          !used.has(c.step.exerciseId) &&
+          c.days !== null,
       )
       .sort(stalestFirst);
     if (extraList.length > 0) {
@@ -392,7 +425,7 @@ export function generatePlan(inputs: PlanInputs): GeneratedPlan {
       continue;
     }
     const preview = candidates().find(
-      (c) => !unlocked(c) && !used.has(c.step.exerciseId),
+      (c) => mandatory(c) && !unlocked(c) && !used.has(c.step.exerciseId),
     );
     if (preview) {
       add(
@@ -404,6 +437,29 @@ export function generatePlan(inputs: PlanInputs): GeneratedPlan {
       continue;
     }
     break;
+  }
+
+  // 6) İsteğe bağlı yan bölüm (örneğin "Söyle"): yalnızca yer varsa, diğer bölümlerden sonra.
+  // Ana konu olmaz, başka bir bölümün yerini almaz ve bitirilmese de plan tamamlanır.
+  if (blocks.length < MAX_BLOCKS) {
+    const sideList = candidates()
+      .filter(
+        (c) => !mandatory(c) && unlocked(c) && !used.has(c.step.exerciseId),
+      )
+      .sort(stalestFirst);
+    if (sideList.length > 0) {
+      const pick = sideList[variation % sideList.length];
+      const neverPracticed = pick.days === null;
+      add(
+        pick.step,
+        'side',
+        neverPracticed
+          ? `İsteğe bağlı: ${pick.step.why}`
+          : 'İsteğe bağlı: kısa bir tekrar.',
+        neverPracticed ? pick.step.hint : undefined,
+      );
+      blocks[blocks.length - 1].optional = true;
+    }
   }
 
   // Süre paylarını soru sayısına çevir

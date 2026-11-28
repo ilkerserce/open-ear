@@ -55,8 +55,11 @@ export const STRICT_UNLOCK_RULE: UnlockRule = {
 };
 
 /**
- * Ses Eğitimi kısa bir ara adımdır: bir oturumda 9-15 nota (= soru) çıkar; 2 ayrı günde
- * en az 30 nota ve %70 doğru (nota süresinin en az %70'i hedefte) yeterlidir.
+ * Ses Eğitimi isteğe bağlı bir yan adımdır (hiçbir adımı bekletmez). Her hedef nota bir
+ * "soru"dur: "Gam" bir turda 5-15 nota (~3 sn/nota), "Aralık atlama" 8 nota, "Uzun nota"
+ * ise ~20 saniyede yalnızca 1 nota sayar. 30 nota bu yüzden kısa gam turlarıyla bir
+ * oturumda, yalnızca uzun notayla ~10 dakikada toplanır; 2 ayrı gün ve %70 doğru
+ * (nota süresinin en az %70'i hedefte) istenir, yani tek bir şanslı oturum yetmez.
  */
 export const VOICE_TRAINING_UNLOCK_RULE: UnlockRule = {
   windowDays: 7,
@@ -83,6 +86,14 @@ export interface CurriculumStep {
   route?: string;
   /** `route` ile verilen ayrı sayfanın görünen adı. */
   title?: string;
+  /**
+   * İsteğe bağlı adım (örneğin mikrofon isteyen "Söyle" alıştırmaları): sonraki adımların
+   * açılmasını ASLA engellemez; zorunlu adımlar onu atlayarak sırayla açılır. Kullanıcının
+   * zorunlu ilerlemesi bu adımın yerine geldiğinde (önceki zorunlu adımların hepsi geçilince)
+   * planlara isteğe bağlı bir yan bölüm olarak girer; hiçbir zaman ana konu olmaz ve
+   * bitirilmese de günün antrenmanı tamamlanır.
+   */
+  optional?: boolean;
 }
 
 export const CURRICULUM: readonly CurriculumStep[] = [
@@ -115,19 +126,39 @@ export const CURRICULUM: readonly CurriculumStep[] = [
     unlock: STRICT_UNLOCK_RULE,
   },
   {
+    exerciseId: 'singBack',
+    why: 'Duyduğun notayı sesinle söylemeyi öğretir; kulağın ve sesin birlikte gelişir.',
+    hint: "Kulaklık tak ve Zorluk'u Kolay bırak; rahatlayınca Orta'ya geç.",
+    secondsPerQuestion: 12,
+    // "Kolay" (±50 sent) dar seçenekli bir başlangıç gibi kolaydır
+    unlock: STRICT_UNLOCK_RULE,
+    // mikrofon ister: kullanmayanlar da müfredatta ilerleyebilsin
+    optional: true,
+  },
+  {
     // Ayrı sayfa: her hedef nota bir "soru" (bkz. ses-egitimi.page.ts).
     exerciseId: VOICE_TRAINING_PROGRESS_ID,
     route: '/ses-egitimi',
     title: 'Ses Eğitimi',
     why: 'Duyduğun notayı sesinle doğru çıkarmayı öğretir; sesini canlı grafikte görürsün.',
-    // bir nota ~2-3 sn söylenir, dinleme ve hazırlıkla birlikte ~8 sn
-    secondsPerQuestion: 8,
+    // gamda ~3 sn, atlamada ~5 sn, uzun notada ~20 sn (dinleme ve hazırlık dahil): ortalama ~10 sn
+    secondsPerQuestion: 10,
     unlock: VOICE_TRAINING_UNLOCK_RULE,
+    // mikrofon ister: kullanmayanlar da müfredatta ilerleyebilsin
+    optional: true,
   },
   {
     exerciseId: 'chordTypeInKey',
     why: 'Bir akorun büyük (neşeli) mi küçük (hüzünlü) mü olduğunu duymayı öğretir.',
     secondsPerQuestion: 25,
+  },
+  {
+    exerciseId: 'singDegree',
+    why: 'Tonun içindeki dereceleri (Do, Re, Mi...) duymanın yanında sesinle bulmayı da öğretir.',
+    hint: "Do, Re, Mi ile başla; rahatlayınca ayarlardan Fa ve Sol'u da ekle.",
+    secondsPerQuestion: 15,
+    unlock: STRICT_UNLOCK_RULE,
+    optional: true,
   },
   {
     exerciseId: 'commonChordProgression',

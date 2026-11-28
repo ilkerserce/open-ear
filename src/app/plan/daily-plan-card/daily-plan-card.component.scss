@@ -66,6 +66,17 @@
       color: var(--ion-color-medium);
     }
 
+    .block-optional {
+      font-size: 0.75rem;
+      font-weight: 400;
+      color: var(--ion-color-medium);
+      border: 1px solid var(--ion-color-medium);
+      border-radius: 8px;
+      padding: 0 6px;
+      margin-left: 4px;
+      white-space: nowrap;
+    }
+
     .block-reason {
       font-size: 0.85rem;
       white-space: normal;

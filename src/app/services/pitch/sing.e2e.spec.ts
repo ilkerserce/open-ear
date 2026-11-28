@@ -149,6 +149,19 @@ describe('Söyle end to end (real piano → real detector → judge, no speaker/
     }
   }, 20000);
 
+  it('a failure in the "how long is it audible" bookkeeping never silences the note, and blocks judging longer', async () => {
+    spyOn<any>(player, '_noteTriggered').and.throwError('bookkeeping bug');
+    spyOn(console, 'error');
+    const playing = player.playPart(
+      [{ notes: 'E3', duration: 1.5, velocity: 0.8 }],
+      'piano',
+    );
+    await playing;
+    expect(heardDuringPlayback).toBeGreaterThan(20); // the note still sounded
+    // 5 s from the note's start (a normal note ends 0.8-1.8 s after playPart resolves)
+    expect(player.getAudibleUntil() - performance.now()).toBeGreaterThan(2500);
+  }, 20000);
+
   it('the piano tail, then the user sings F: wrong note', async () => {
     const audibleUntil = await playQuestion();
     await waitUntil(audibleUntil + 900);

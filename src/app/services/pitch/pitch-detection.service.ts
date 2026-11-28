@@ -407,9 +407,12 @@ export class PitchDetectionService implements OnDestroy {
         this._zone.run(() => this._stopWithError('interrupted'));
         return;
       }
-    } else {
-      session.suspendedSince = null;
+      // the analyser keeps returning the last buffer (which would look like a perfectly steady
+      // pitch), so report "nothing heard" until the audio runs again
+      this._publish(null, this._smoother.push(null, capturedAt));
+      return;
     }
+    session.suspendedSince = null;
 
     session.analyser.getFloatTimeDomainData(session.buffer);
     let input = session.buffer;
@@ -421,8 +424,16 @@ export class PitchDetectionService implements OnDestroy {
       input = out;
     }
     const raw = this._detector.detect(input, session.sampleRate);
-    const smoothed = this._smoother.push(raw, capturedAt);
-    const rawReading = raw ? toReading(raw, capturedAt, false) : null;
+    this._publish(
+      raw ? toReading(raw, capturedAt, false) : null,
+      this._smoother.push(raw, capturedAt),
+    );
+  }
+
+  private _publish(
+    rawReading: PitchReading | null,
+    smoothed: ReturnType<PitchSmoother['push']>,
+  ): void {
     const reading = smoothed
       ? toReading(smoothed, smoothed.timestamp, smoothed.held)
       : null;

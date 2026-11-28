@@ -178,7 +178,8 @@ export const singDegreeExercise: Exercise<
     'Akorlarla bir ton duyarsın, sonra ekranda yazan dereceyi sesinle söylersin. Uygulama seni mikrofonla dinler ve kontrol eder.',
   explanation: SingDegreeExplanationComponent,
   answerMode: 'sing',
-  hiddenGlobalSettings: SING_HIDDEN_GLOBAL_SETTINGS,
+  // the cadence is the question (it sets the key), so it is always played
+  hiddenGlobalSettings: ['playCadence', ...SING_HIDDEN_GLOBAL_SETTINGS!],
   settingsConfig: {
     defaults: {
       ...melodicExercise.defaults,

@@ -14,7 +14,11 @@
  * user sings in) and then compares absolutely, so the steps between the notes of a round are still
  * checked: singing the same note twice is not an octave jump, and a fifth down is not a fourth up.
  */
-import { SingFrame, isClearFrame } from '../services/pitch/sing-judge';
+import {
+  SING_MAX_FRAME_MS,
+  SingFrame,
+  isClearFrame,
+} from '../services/pitch/sing-judge';
 import { classifyDeviation, deviationCents } from './pitch-graph.logic';
 
 /** One analysis frame as scoring sees it: the exact MIDI pitch of a clear frame, else null. */
@@ -49,11 +53,8 @@ export const CORRECT_SHARE = 0.7;
 export const NEAR_CENTS = 75;
 /** Nominal frame interval of PitchDetectionService (used until enough frames were measured). */
 export const FRAME_MS = 40;
-/**
- * Above this measured frame interval the device analyses too rarely to judge a voice.
- * (Same value as SING_MAX_FRAME_MS of the "Söyle" judge.)
- */
-export const VOICE_MAX_FRAME_MS = 100;
+/** Above this measured frame interval the device analyses too rarely to judge a voice (as "Söyle"). */
+export const VOICE_MAX_FRAME_MS = SING_MAX_FRAME_MS;
 /** Measured intervals are clamped to at least this (bursts of frames must not inflate coverage). */
 export const VOICE_MIN_FRAME_MS = 10;
 /** A run in which the voice was heard for less than this (or 10% of its target time) is not judged. */

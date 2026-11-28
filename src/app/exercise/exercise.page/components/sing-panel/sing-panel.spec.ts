@@ -136,9 +136,9 @@ describe('Söyle on the exercise page (SingPanelComponent)', () => {
   }
 
   /** Emits frames (every 40 ms of capture time) like PitchDetectionService.rawReading$. */
-  function emit(ms: number, midi: number | null) {
-    for (let t = 0; t < ms; t += 40) {
-      time += 40;
+  function emit(ms: number, midi: number | null, frameMs = 40) {
+    for (let t = 0; t < ms; t += frameMs) {
+      time += frameMs;
       // "nothing clear": a very quiet frame (keeps the capture timestamps deterministic)
       const reading =
         midi === null ? readingOf(60, time, 0.0005) : readingOf(midi, time);
@@ -356,6 +356,161 @@ describe('Söyle on the exercise page (SingPanelComponent)', () => {
     emit(2200, 55); // G = Sol in C
     expect(text('sing-result-title')).toBe('Farklı bir derece söyledin: Sol');
     expect(query('sing-reference')).not.toBeNull(); // "Doğru notayı dinle"
+  });
+  function clickNext() {
+    (
+      el().querySelectorAll(
+        '.exercise__actions-container ion-button',
+      )[1] as HTMLElement
+    ).click();
+  }
+
+  it('a new question with the same id (one degree in a fixed key) is judged again, not stuck on the old result', async () => {
+    await setUp(singDegreeExercise, { key: 'C', includedAnswers: ['Mi'] });
+    await openMic();
+    emit(400, null);
+    emit(700, 52);
+    expect(text('sing-result-title')).toBe('Doğru!');
+    const id = state.currentQuestion.id;
+    clickNext();
+    await settle();
+    expect(state.currentQuestion.id).toBe(id); // the same id again
+    expect(query('sing-result')).toBeNull();
+    player.audibleUntil = time; // the cadence was played
+    emit(400 + 400, null);
+    expect(text('sing-prompt')).toBe('Şimdi söyle!');
+    emit(700, 64);
+    expect(text('sing-result-title')).toBe('Doğru!');
+    expect(progress.recordQuestionAnswered).toHaveBeenCalledTimes(2);
+    expect(
+      (progress.recordQuestionAnswered as jasmine.Spy).calls.allArgs(),
+    ).toEqual([
+      ['singDegree', true],
+      ['singDegree', true],
+    ]);
+  });
+
+  it('"Doğru notayı dinle" is offered only after a wrong attempt, never after silence', async () => {
+    await setUp(singDegreeExercise, { key: 'C', includedAnswers: ['Mi'] });
+    await openMic();
+    emit(9000, null);
+    expect(text('sing-result-title')).toBe('Ses duyulmadı');
+    expect(query('sing-retry')).not.toBeNull();
+    expect(query('sing-reference')).toBeNull();
+    query('sing-retry')!.click();
+    fixture.detectChanges();
+    emit(400, null);
+    emit(300, 52); // too short
+    emit(800, null);
+    expect(text('sing-result-title')).toBe('Ses çok kısa duyuldu');
+    expect(query('sing-reference')).toBeNull();
+    expect(progress.recordWrongAttempt).not.toHaveBeenCalled();
+  });
+
+  it('before any attempt the live bar only shows the nearest note (it must not give the answer away)', async () => {
+    await setUp(singDegreeExercise, {
+      key: 'C',
+      includedAnswers: ['Mi'],
+      singTolerance: 'medium',
+    });
+    await openMic();
+    emit(400, null);
+    const word = () =>
+      el().querySelector('app-pitch-meter .meter-words .active')?.textContent ??
+      null;
+    emit(160, 53); // F, exactly: one semitone from the target E
+    expect(word()).toBe('Tam'); // in tune with F, says nothing about E
+    expect(text('sing-live-note')).toBe('Fa'); // the note name, not the degree ("4")
+    expect(query('sing-result')).toBeNull();
+    emit(160, 52.4); // E + 40 cents: nearest note E, +40 → "Tiz" like any tuner
+    expect(word()).toBe('Tiz');
+    expect(text('sing-live-note')).toBe('Mi');
+  });
+
+  it('after a wrong attempt the live bar shows the distance to the TARGET with the chosen tolerance as "Tam"', async () => {
+    await setUp(singBackExercise, { singTolerance: 'medium' });
+    await openMic();
+    emit(400, null);
+    const pc = target().pitchClass;
+    emit(2200, 48 + ((pc + 3) % 12));
+    expect(text('sing-result-title')).toContain('Farklı bir nota');
+    query('sing-retry')!.click();
+    fixture.detectChanges();
+    emit(400, null);
+    const word = () =>
+      el().querySelector('app-pitch-meter .meter-words .active')?.textContent ??
+      null;
+    emit(160, 48 + pc + 1); // a semitone sharp of the target: "Tiz", not in tune
+    expect(word()).toBe('Tiz');
+    emit(160, 48 + pc + 0.4); // 40 cents sharp: outside ±30
+    expect(word()).toBe('Tiz');
+    emit(160, 48 + pc + 0.2);
+    expect(word()).toBe('Tam');
+    emit(160, 48 + pc - 0.45);
+    expect(word()).toBe('Pes');
+  });
+
+  it('under a constant sound in the room it only explains: no bypass, nothing judged or recorded', async () => {
+    await setUp(singBackExercise);
+    await openMic();
+    const answer = spyOn(state, 'answer').and.callThrough();
+    emit(20_000, 48 + target().pitchClass); // a hum right at the target note that never stops
+    expect(text('sing-prompt')).toContain('Ortamda sürekli bir ses var (TV, müzik…)');
+    expect(text('sing-prompt')).toContain('kulaklık tak');
+    expect(el().querySelector('ion-button[data-test="sing-listen-anyway"]')).toBeNull();
+    expect(el().textContent).not.toContain('Yine de dinle');
+    expect(query('sing-result')).toBeNull();
+    expect(answer).not.toHaveBeenCalled();
+    emit(400, null); // the sound stops
+    expect(text('sing-prompt')).toBe('Şimdi söyle!');
+    emit(800, 48 + target().pitchClass);
+    expect(text('sing-result-title')).toBe('Doğru!');
+  });
+
+  it('when getting the next question fails, nothing is judged against the old one', async () => {
+    await setUp(singDegreeExercise, { key: 'C', includedAnswers: ['Mi'] });
+    await openMic();
+    emit(400, null);
+    emit(700, 52);
+    expect(text('sing-result-title')).toBe('Doğru!');
+    spyOn(state.exerciseLogic(), 'getQuestion').and.throwError(
+      'En az bir derece seçmelisin.',
+    );
+    spyOn(console, 'error');
+    const answer = spyOn(state, 'answer').and.callThrough();
+    clickNext();
+    await settle();
+    expect(state.currentAnswers()).toEqual([]);
+    expect(query('sing-result')).toBeNull();
+    expect(text('sing-prompt')).not.toContain('Bu soru tamam');
+    expect(() => {
+      emit(800, null);
+      emit(1500, 52);
+      emit(1500, 55);
+    }).not.toThrow();
+    expect(answer).not.toHaveBeenCalled();
+    expect(query('sing-result')).toBeNull();
+  });
+
+  it('on a device that analyses too rarely it says so and judges nothing', async () => {
+    await setUp(singBackExercise);
+    await openMic();
+    emit(1000, null, 170);
+    expect(text('sing-prompt')).toContain(
+      'Cihaz sesi yeterince sık analiz edemiyor',
+    );
+    emit(3000, 48 + target().pitchClass, 170);
+    emit(2000, null, 170);
+    expect(query('sing-result')).toBeNull();
+    expect(progress.recordQuestionAnswered).not.toHaveBeenCalled();
+  });
+
+  it('announces results to screen readers, not every prompt change', async () => {
+    await setUp(singBackExercise);
+    await openMic();
+    expect(query('sing-prompt')!.getAttribute('aria-live')).toBeNull();
+    emit(9000, null);
+    expect(query('sing-result')!.getAttribute('aria-live')).toBe('polite');
   });
 });
 

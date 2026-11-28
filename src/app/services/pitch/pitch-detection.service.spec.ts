@@ -371,6 +371,32 @@ describe('PitchDetectionService', () => {
     expect(service.error()).toBe('interrupted');
   });
 
+  it('reports "nothing heard" (not the last, frozen buffer) while the audio system is briefly suspended', async () => {
+    const service = setup(() => ({ getUserMedia: mic.getUserMedia }));
+    await service.start();
+    const heard = await waitForReading(service, (r) => r.letterName === 'A4');
+    expect(heard).not.toBeNull();
+    const whileSuspended: (PitchReading | null)[] = [];
+    let suspended = false;
+    const sub = service.rawReading$.subscribe((r) => {
+      if (suspended) {
+        whileSuspended.push(r);
+      }
+    });
+    await analysisContext.suspend();
+    suspended = true;
+    await wait(500);
+    suspended = false;
+    sub.unsubscribe();
+    expect(whileSuspended.length).toBeGreaterThan(5);
+    expect(whileSuspended.every((r) => r === null)).toBeTrue();
+    expect(service.isListening()).toBeTrue(); // not yet given up (that takes a second)
+    await analysisContext.resume();
+    const again = await waitForReading(service, (r) => r.letterName === 'A4');
+    expect(again).not.toBeNull();
+    service.stop();
+  });
+
   it('timestamps readings at capture time; raw readings are never held', async () => {
     const service = setup(() => ({ getUserMedia: mic.getUserMedia }));
     const raw: PitchReading[] = [];

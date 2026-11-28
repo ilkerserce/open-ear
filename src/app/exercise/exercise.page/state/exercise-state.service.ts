@@ -102,6 +102,11 @@ export class ExerciseStateService<
   private _message = signal<string | null>(null);
   private _error = signal<unknown>(null);
   private _cadenceWasPlayed: boolean = false;
+  /**
+   * Sung questions with a cadence (Dereceyi Söyle) play nothing else: the cadence is the question,
+   * so "Tekrar dinle" must always play it.
+   */
+  private readonly _alwaysPlayCadence = this.exercise.answerMode === 'sing';
   readonly message = this._message.asReadonly();
   readonly error = this._error.asReadonly();
   readonly name: string = this.exercise.name;
@@ -154,9 +159,15 @@ export class ExerciseStateService<
   readonly totalQuestions = this._totalQuestions.asReadonly();
 
   private _currentAnswers = signal<CurrentAnswer[]>([]);
+  private _questionSerial = signal(0);
   private _mistakesCounter = signal(0);
 
   readonly currentAnswers = this._currentAnswers.asReadonly();
+  /**
+   * Increases with every new question from {@link nextQuestion}. Unlike the question object (which
+   * a settings change may rebuild) or its id (which may repeat), it tells a new question apart.
+   */
+  readonly questionSerial = this._questionSerial.asReadonly();
 
   get currentQuestion() {
     return this._currentQuestion;
@@ -361,7 +372,9 @@ export class ExerciseStateService<
       const partsToPlay: PartToPlay[] = this._getCurrentQuestionPartsToPlay();
       if (
         cadence &&
-        (this._globalSettings().playCadence || this._wasKeyChanged)
+        (this._globalSettings().playCadence ||
+          this._wasKeyChanged ||
+          this._alwaysPlayCadence)
       ) {
         partsToPlay.forEach((part) => {
           if (!_.isNil(part.playAfter)) {
@@ -418,7 +431,14 @@ export class ExerciseStateService<
     }
     if (!!this._currentQuestion && !this._areAllSegmentsAnswered) {
       try {
-        this.exerciseLogic().handleFinishedAnswering?.(0); // skip means we don't want to see it again (probably)
+        // Skipping a button question (possible only when the settings made it invalid) means we
+        // don't want to see it again (probably). A sung question can be skipped at any time
+        // ("Sonraki" is always enabled), usually because it was too hard: never rate that as known.
+        this.exerciseLogic().handleFinishedAnswering?.(
+          this.exercise.answerMode === 'sing'
+            ? Math.max(1, this._mistakesCounter())
+            : 0,
+        );
       } catch (e) {}
     }
 
@@ -432,6 +452,7 @@ export class ExerciseStateService<
       // Everything after getQuesiton should not happen if getQuestion fails, so we keep it inside the try
       this._wasKeyChanged = newQuestion.key !== this._currentQuestion.key;
       this._currentQuestion = newQuestion;
+      this._questionSerial.update((serial) => serial + 1);
       this._currentAnswers.set(
         this._currentQuestion.segments.map(
           (segment): CurrentAnswer => ({
@@ -445,7 +466,8 @@ export class ExerciseStateService<
       if (
         !this._wasKeyChanged &&
         this.globalSettings().playCadence === 'ONLY_ON_REPEAT' &&
-        !!this._cadenceWasPlayed
+        !!this._cadenceWasPlayed &&
+        !this._alwaysPlayCadence
       ) {
         await this.playCurrentQuestion();
       } else {

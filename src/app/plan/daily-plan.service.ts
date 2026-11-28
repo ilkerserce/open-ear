@@ -37,7 +37,10 @@ export interface PlanView {
   plan: DailyPlan;
   targetMinutes: TargetMinutes;
   blocks: PlanBlockView[];
+  /** Tamamlanan zorunlu bölüm sayısı. */
   completedBlocks: number;
+  /** Zorunlu (isteğe bağlı olmayan) bölüm sayısı. */
+  requiredBlocks: number;
   allDone: boolean;
   /** "Planı yenile" istendi ama farklı bir plan çıkmadı; mevcut plan korundu. */
   refreshUnavailable?: boolean;
@@ -358,13 +361,16 @@ export class DailyPlanService {
       block,
       progress: blockProgress(block, todayQuestions[block.exerciseId] ?? 0),
     }));
-    const completedBlocks = blocks.filter((b) => b.progress.complete).length;
+    // isteğe bağlı bölümler (örneğin "Söyle") tamamlanmayı etkilemez
+    const required = blocks.filter((b) => !b.block.optional);
+    const completedBlocks = required.filter((b) => b.progress.complete).length;
     return {
       plan: shown,
       targetMinutes: shown.targetMinutes,
       blocks,
       completedBlocks,
-      allDone: blocks.length > 0 && completedBlocks === blocks.length,
+      requiredBlocks: required.length,
+      allDone: required.length > 0 && completedBlocks === required.length,
     };
   }
 }

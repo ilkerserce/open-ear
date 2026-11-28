@@ -36,7 +36,7 @@
               <ion-icon slot="start" name="mic"></ion-icon>
               Tekrar dene
             </ion-button>
-            @if (target()?.targetLabel) {
+            @if (canHearReference()) {
               <ion-button
                 (click)="playReferenceNote()"
                 fill="outline"
@@ -52,11 +52,11 @@
       </ion-card-content>
     </ion-card>
   } @else {
+    <!-- not a live region: it changes several times per attempt (results are announced) -->
     <div
       class="prompt"
       [class.go]="phase() === 'ready'"
       data-test="sing-prompt"
-      aria-live="polite"
     >
       {{ prompt() }}
     </div>
@@ -73,7 +73,7 @@
       </div>
       <div class="details">
         @if (liveReading(); as r) {
-          @if (!target()?.targetLabel) {
+          @if (!showsTarget() || !target()?.targetLabel) {
             <span class="letter">{{ r.letterName }}</span>
           }
         } @else {
@@ -83,6 +83,7 @@
       <app-pitch-meter
         [cents]="liveCents()"
         [inTuneCents]="inTuneCents()"
+        [rangeCents]="liveRangeCents()"
       ></app-pitch-meter>
     </div>
   }

@@ -120,7 +120,10 @@ export class DailyPlanCardComponent implements OnInit {
     const status = progress.complete
       ? 'tamamlandı'
       : `${block.questions} sorudan ${progress.done} tanesi çözüldü`;
-    const parts = [`${this.exerciseName(block.exerciseId)}, ${status}`, block.reason];
+    const parts = [
+      `${this.exerciseName(block.exerciseId)}${block.optional ? ' (isteğe bağlı)' : ''}, ${status}`,
+      block.reason,
+    ];
     if (hintVisible && block.hint) {
       parts.push(`İpucu: ${block.hint}`);
     }
