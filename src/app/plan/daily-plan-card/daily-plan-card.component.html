@@ -1,4 +1,26 @@
-@if (view(); as v) { @if (v.blocks.length > 0) {
+@if (!view() && !loadFailed()) {
+<!-- İlk yüklemede yer ayır: kart sonradan gelince altındakiler aşağı kaymasın -->
+<ion-card
+  class="daily-plan daily-plan-skeleton"
+  data-test="plan-skeleton"
+  aria-busy="true"
+  aria-label="Bugünün antrenmanı yükleniyor"
+>
+  <ion-card-header>
+    <ion-skeleton-text [animated]="true" class="sk-title"></ion-skeleton-text>
+    <ion-skeleton-text [animated]="true" class="sk-subtitle"></ion-skeleton-text>
+  </ion-card-header>
+  <ion-card-content>
+    @for (row of [1, 2, 3]; track row) {
+    <div class="sk-row">
+      <ion-skeleton-text [animated]="true" class="sk-line"></ion-skeleton-text>
+      <ion-skeleton-text [animated]="true" class="sk-line sk-short"></ion-skeleton-text>
+      <ion-skeleton-text [animated]="true" class="sk-bar"></ion-skeleton-text>
+    </div>
+    }
+  </ion-card-content>
+</ion-card>
+} @if (view(); as v) { @if (v.blocks.length > 0) {
 <ion-card class="daily-plan" data-test="daily-plan">
   <ion-card-header>
     <ion-card-title>
@@ -27,8 +49,13 @@
         detail="true"
         class="plan-block"
         [class.plan-block-done]="item.progress.complete"
-        [routerLink]="'/exercise/' + item.block.exerciseId"
-        [attr.aria-label]="blockLabel(item)"
+        [routerLink]="routeFor(item.block.exerciseId)"
+        [attr.aria-label]="
+          blockLabel(
+            item,
+            !item.progress.complete && i === firstIncompleteIndex()
+          )
+        "
         data-test="plan-block"
         (click)="initAudioPlayer()"
       >
@@ -81,6 +108,12 @@
         }
       </ion-segment>
     </div>
+    }
+
+    @if (v.refreshUnavailable) {
+    <p class="plan-notice" data-test="plan-notice" role="status">
+      Şu an başka bir seçenek yok; bu plan sana en uygunu.
+    </p>
     }
 
     <div class="plan-actions">

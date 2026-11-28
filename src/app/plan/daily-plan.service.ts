@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { ExerciseService } from '../exercise/exercise.service';
-import { addDays, toDayKey } from '../progress/progress.model';
+import { RETENTION_DAYS, addDays, toDayKey } from '../progress/progress.model';
 import { PROGRESS_NOW, ProgressService } from '../progress/progress.service';
 import { StorageService } from '../storage/storage.service';
+import { CURRICULUM } from './curriculum';
 import {
   BlockProgress,
   ExerciseSnapshot,
@@ -10,12 +11,17 @@ import {
   UNLOCK_WINDOW_DAYS,
   WEAK_WINDOW_DAYS,
   blockProgress,
+  carryOverBaselines,
   generatePlan,
+  hasInvalidBaseline,
+  haveSameExercises,
+  isProgressReset,
 } from './plan.logic';
 import {
   DailyPlan,
   PLAN_STORAGE_KEY,
   PlanBlock,
+  ProgressFingerprint,
   StoredPlanState,
   TargetMinutes,
   emptyPlanState,
@@ -34,6 +40,8 @@ export interface PlanView {
   blocks: PlanBlockView[];
   completedBlocks: number;
   allDone: boolean;
+  /** "Planı yenile" istendi ama farklı bir plan çıkmadı; mevcut plan korundu. */
+  refreshUnavailable?: boolean;
 }
 
 type PlanAction =
@@ -43,10 +51,27 @@ type PlanAction =
   | { type: 'refresh' }
   | { type: 'setTarget'; targetMinutes: TargetMinutes };
 
+/** "Planı yenile" farklı bir alıştırma kümesi bulmak için en fazla bu kadar çeşitleme dener. */
+const MAX_REFRESH_TRIES = 6;
+
+/** Bugünün ilerleme verisinden toplanan her şey. */
+interface ProgressData {
+  fingerprint: ProgressFingerprint;
+  todayQuestions: { [exerciseId: string]: number };
+  snapshots: { [exerciseId: string]: ExerciseSnapshot };
+  hasAnyData: boolean;
+}
+
 /**
  * "Bugünün antrenmanı" servisi. Plan, yerel günün sonuna kadar Ionic Storage'da
  * ('dailyPlan' anahtarı; 'progressStats'tan tamamen ayrı) saklanır. Bölüm
  * tamamlanması ProgressService'ten okunur; ilerleme verisine hiçbir şey yazılmaz.
+ *
+ * - Aynı gün içinde plan yeniden üretilirse (süre değişimi, "Planı yenile") planda
+ *   kalan alıştırmaların bugünkü ilerlemesi korunur.
+ * - İlerleme verisi sıfırlanırsa (soru toplamı düşer / en eski gün ileri kayar /
+ *   bir bölümün bugünkü sayısı başlangıcın altına iner) geçilmiş adımlar silinir
+ *   ve plan baştan üretilir.
  */
 @Injectable({
   providedIn: 'root',
@@ -58,13 +83,14 @@ export class DailyPlanService {
   private readonly _now = inject(PROGRESS_NOW);
 
   private _queue: Promise<unknown> = Promise.resolve();
+  private _warnedMissing = false;
 
   /** Bugünün planı (yeni günse yeni üretilir) ve güncel tamamlanma durumu. */
   getTodayPlan(): Promise<PlanView> {
     return this._run({ type: 'load' });
   }
 
-  /** Planı sıfırdan, yeni bir çeşitlemeyle yeniden üretir. */
+  /** Planı yeni bir çeşitlemeyle yeniden üretir; farklı bir plan çıkmazsa mevcut korunur. */
   regeneratePlan(): Promise<PlanView> {
     return this._run({ type: 'refresh' });
   }
@@ -81,11 +107,21 @@ export class DailyPlanService {
     return result;
   }
 
+  /** Çerçeve alıştırmaları + ayrı sayfa olarak tanımlı (route'lu) müfredat adımları. */
+  private _availableIds(): string[] {
+    const ids = this._exerciseService.getExerciseList().map((e) => e.id);
+    for (const step of CURRICULUM) {
+      if (step.route) {
+        ids.push(step.exerciseId);
+      }
+    }
+    return ids;
+  }
+
   private async _execute(action: PlanAction): Promise<PlanView> {
     const today = toDayKey(this._now());
-    const availableIds = this._exerciseService
-      .getExerciseList()
-      .map((exercise) => exercise.id);
+    const availableIds = this._availableIds();
+    this._warnAboutMissing(availableIds);
 
     let state: StoredPlanState;
     try {
@@ -94,38 +130,81 @@ export class DailyPlanService {
       console.error('Günlük plan okunamadı', e);
       state = emptyPlanState();
     }
+    const data = await this._gatherProgress(today);
 
     const existing = state.plan;
     const isToday = existing?.day === today;
-    let regenerate = true;
-    let variation = isToday ? existing.variation : 0;
+    let dirty = false;
+
+    // İlerleme sıfırlandı mı? O zaman eski geçişler ve başlangıç sayıları geçersizdir.
+    const wasReset =
+      isProgressReset(state.fingerprint, data.fingerprint, today) ||
+      (isToday && hasInvalidBaseline(existing, data.todayQuestions));
+    if (wasReset) {
+      state.passedIds = [];
+      dirty = true;
+    }
+    const keepProgress = isToday && !wasReset;
+    const previous = keepProgress ? existing : null;
+    const baseVariation = keepProgress ? existing.variation : 0;
+
+    const build = (variation: number): DailyPlan => {
+      const generated = generatePlan(
+        this._toInputs(today, state, data, availableIds, variation),
+      );
+      state.passedIds = generated.passedIds;
+      return previous
+        ? carryOverBaselines(generated.plan, previous, data.todayQuestions)
+        : generated.plan;
+    };
+
+    let refreshUnavailable = false;
+    let nextPlan: DailyPlan | null = null;
+    let variation = baseVariation;
 
     if (action.type === 'setTarget') {
       state.targetMinutes = action.targetMinutes;
-      regenerate = !isToday || existing.targetMinutes !== action.targetMinutes;
+      dirty = true;
+      if (wasReset || !isToday || existing.targetMinutes !== action.targetMinutes) {
+        nextPlan = build(variation);
+      }
     } else if (action.type === 'refresh') {
-      variation += 1;
-    } else {
-      regenerate =
-        !isToday ||
-        existing.targetMinutes !== state.targetMinutes ||
-        existing.blocks.some((b) => !availableIds.includes(b.exerciseId));
+      if (previous) {
+        // Aynı alıştırmalar çıkıyorsa sessizce sıfırlama: başka çeşitlemeyi dene,
+        // hiçbiri farklı değilse mevcut planı koru.
+        for (let i = 1; i <= MAX_REFRESH_TRIES && !nextPlan; i++) {
+          const candidate = build(baseVariation + i);
+          if (!haveSameExercises(candidate, previous)) {
+            nextPlan = candidate;
+            variation = baseVariation + i;
+          }
+        }
+        refreshUnavailable = !nextPlan;
+      } else {
+        nextPlan = build(variation);
+      }
+    } else if (
+      wasReset ||
+      !isToday ||
+      existing.targetMinutes !== state.targetMinutes ||
+      existing.blocks.some((b) => !availableIds.includes(b.exerciseId))
+    ) {
+      nextPlan = build(variation);
     }
 
-    if (regenerate) {
-      const generated = generatePlan(
-        await this._gatherInputs(today, state, availableIds, variation),
-      );
-      state.plan = generated.plan;
-      state.passedIds = generated.passedIds;
+    if (nextPlan) {
+      state.plan = nextPlan;
       state.variation = variation;
-      try {
-        await this._storage.set(PLAN_STORAGE_KEY, state);
-      } catch (e) {
-        console.error('Günlük plan kaydedilemedi', e);
-      }
-    } else if (action.type === 'setTarget') {
-      // Plan aynı kaldı; yalnızca ayarın kaydedildiğinden emin ol.
+      dirty = true;
+    }
+    if (
+      state.fingerprint?.totalQuestions !== data.fingerprint.totalQuestions ||
+      state.fingerprint?.earliestDay !== data.fingerprint.earliestDay
+    ) {
+      state.fingerprint = data.fingerprint;
+      dirty = true;
+    }
+    if (dirty) {
       try {
         await this._storage.set(PLAN_STORAGE_KEY, state);
       } catch (e) {
@@ -133,16 +212,29 @@ export class DailyPlanService {
       }
     }
 
-    return this._buildView(state.plan!, today);
+    const view = this._buildView(state.plan!, data.todayQuestions);
+    return refreshUnavailable ? { ...view, refreshUnavailable } : view;
   }
 
-  private async _gatherInputs(
-    today: string,
-    state: StoredPlanState,
-    availableIds: string[],
-    variation: number,
-  ): Promise<PlanInputs> {
-    const [all, last14, last7, daily, hasAnyData] = await Promise.all([
+  /** Müfredatta olup uygulamada bulunmayan bir id (yazım hatası) sessizce atlanmasın. */
+  private _warnAboutMissing(availableIds: string[]): void {
+    if (this._warnedMissing) {
+      return;
+    }
+    const missing = CURRICULUM.filter(
+      (s) => !availableIds.includes(s.exerciseId),
+    ).map((s) => s.exerciseId);
+    if (missing.length > 0) {
+      this._warnedMissing = true;
+      console.warn('Müfredatta uygulamada olmayan alıştırmalar:', missing);
+    }
+  }
+
+  private async _gatherProgress(today: string): Promise<ProgressData> {
+    // Parmak izi diskteki veriyi yansıtsın: bellekte bekleyen kayıtlar uygulama
+    // aniden kapanırsa kaybolabilir ve toplam düşmüş görünüp sıfırlama sanılırdı.
+    await this._progress.flush().catch(() => undefined);
+    const [all, last14, last7, history, hasAnyData] = await Promise.all([
       this._progress.getAllExerciseStats(),
       this._progress.getAllExerciseStats({
         from: addDays(today, -(WEAK_WINDOW_DAYS - 1)),
@@ -150,7 +242,7 @@ export class DailyPlanService {
       this._progress.getAllExerciseStats({
         from: addDays(today, -(UNLOCK_WINDOW_DAYS - 1)),
       }),
-      this._progress.getDailyStats(today, today),
+      this._progress.getDailyStats(addDays(today, -RETENTION_DAYS), today),
       this._progress.hasAnyData(),
     ]);
 
@@ -162,41 +254,61 @@ export class DailyPlanService {
         last7: {
           questions: r7?.questions ?? 0,
           accuracy: r7?.accuracy ?? null,
+          practiceDays: r7?.practiceDays ?? 0,
         },
         last14: {
           questions: r14?.questions ?? 0,
           accuracy: r14?.accuracy ?? null,
+          practiceDays: r14?.practiceDays ?? 0,
         },
         lastPracticedAt: stats.lastPracticedAt?.getTime() ?? null,
       };
     }
 
     const todayQuestions: { [id: string]: number } = {};
-    for (const [id, counters] of Object.entries(daily[0]?.exercises ?? {})) {
+    const todayStats = history[history.length - 1];
+    for (const [id, counters] of Object.entries(todayStats?.exercises ?? {})) {
       todayQuestions[id] = counters.questions;
     }
 
     return {
+      fingerprint: {
+        totalQuestions: history.reduce((sum, d) => sum + d.questions, 0),
+        earliestDay: history.find((d) => d.questions > 0)?.date ?? null,
+      },
+      todayQuestions,
+      snapshots,
+      hasAnyData,
+    };
+  }
+
+  private _toInputs(
+    today: string,
+    state: StoredPlanState,
+    data: ProgressData,
+    availableIds: string[],
+    variation: number,
+  ): PlanInputs {
+    return {
       today,
       nowMs: this._now().getTime(),
       targetMinutes: state.targetMinutes,
-      snapshots,
-      todayQuestions,
-      hasAnyData,
+      snapshots: data.snapshots,
+      todayQuestions: data.todayQuestions,
+      hasAnyData: data.hasAnyData,
       passedIds: state.passedIds,
       availableIds,
       variation,
     };
   }
 
-  private async _buildView(plan: DailyPlan, today: string): Promise<PlanView> {
-    const [daily] = await this._progress.getDailyStats(today, today);
+  private _buildView(
+    plan: DailyPlan,
+    todayQuestions: { [exerciseId: string]: number },
+  ): PlanView {
     const blocks = plan.blocks.map((block) => ({
       block,
-      progress: blockProgress(
-        block,
-        daily?.exercises[block.exerciseId]?.questions ?? 0,
-      ),
+      progress: blockProgress(block, todayQuestions[block.exerciseId] ?? 0),
     }));
     const completedBlocks = blocks.filter((b) => b.progress.complete).length;
     return {

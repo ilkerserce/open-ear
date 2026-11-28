@@ -1,4 +1,11 @@
-import { CURRICULUM, CurriculumStep } from './curriculum';
+import {
+  CURRICULUM,
+  CurriculumStep,
+  DEFAULT_UNLOCK_RULE,
+  STRICT_UNLOCK_RULE,
+  routeForExercise,
+  routeOf,
+} from './curriculum';
 import {
   ExerciseSnapshot,
   LONG_GAP_DAYS,
@@ -8,12 +15,16 @@ import {
   UNLOCK_MIN_QUESTIONS,
   WEAK_MIN_QUESTIONS,
   blockProgress,
+  carryOverBaselines,
   findCurriculumPosition,
   generatePlan,
+  hasInvalidBaseline,
+  haveSameExercises,
+  isProgressReset,
   isSolid,
   isWeak,
 } from './plan.logic';
-import { PlanBlock } from './plan.model';
+import { DailyPlan, PlanBlock } from './plan.model';
 
 const NOW = new Date(2024, 5, 10, 12, 0, 0);
 const DAY = 86_400_000;
@@ -26,6 +37,9 @@ function snap(opts: {
   acc7?: number;
   q14?: number;
   acc14?: number;
+  /** Distinct practised days (default: 5 / 6 when there are questions). */
+  d7?: number;
+  d14?: number;
   daysAgo?: number | null;
 }): ExerciseSnapshot {
   const q7 = opts.q7 ?? 0;
@@ -34,10 +48,23 @@ function snap(opts: {
   const acc14 = opts.acc14 ?? acc7;
   const daysAgo = opts.daysAgo === undefined ? 0 : opts.daysAgo;
   return {
-    last7: { questions: q7, accuracy: q7 > 0 ? acc7 : null },
-    last14: { questions: q14, accuracy: q14 > 0 ? acc14 : null },
+    last7: {
+      questions: q7,
+      accuracy: q7 > 0 ? acc7 : null,
+      practiceDays: opts.d7 ?? (q7 > 0 ? 5 : 0),
+    },
+    last14: {
+      questions: q14,
+      accuracy: q14 > 0 ? acc14 : null,
+      practiceDays: opts.d14 ?? (q14 > 0 ? 6 : 0),
+    },
     lastPracticedAt: daysAgo === null ? null : NOW.getTime() - daysAgo * DAY,
   };
+}
+
+/** Meets every unlock rule (default and strict). */
+function solid(daysAgo = 1): ExerciseSnapshot {
+  return snap({ q7: 60, acc7: 0.9, q14: 120, acc14: 0.9, daysAgo });
 }
 
 function inputs(overrides: Partial<PlanInputs> = {}): PlanInputs {
@@ -145,26 +172,99 @@ describe('daily plan generation', () => {
         .blocks[0].exerciseId;
     }
 
-    it('unlocks the next step at exactly the required questions and accuracy', () => {
-      expect(
-        mainFor(snap({ q7: UNLOCK_MIN_QUESTIONS, acc7: UNLOCK_MIN_ACCURACY })),
-      ).toBe('interval');
+    /** Steps that start with a narrow settings hint use the strict rule. */
+    describe('strict rule (noteInKey starts with only Do, Re, Mi)', () => {
+      const rule = STRICT_UNLOCK_RULE;
+      const exactly = {
+        q7: 20,
+        acc7: 0.9,
+        q14: rule.minQuestions,
+        acc14: rule.minAccuracy,
+        d14: rule.minPracticeDays,
+      };
+
+      it('is stricter than the default rule', () => {
+        expect(rule.minQuestions).toBeGreaterThan(DEFAULT_UNLOCK_RULE.minQuestions);
+        expect(rule.minAccuracy).toBeGreaterThan(DEFAULT_UNLOCK_RULE.minAccuracy);
+        expect(rule.windowDays).toBeGreaterThan(DEFAULT_UNLOCK_RULE.windowDays);
+        expect(CURRICULUM[0].unlock).toBe(STRICT_UNLOCK_RULE);
+      });
+
+      it('unlocks at exactly the required questions, accuracy and days', () => {
+        expect(mainFor(snap(exactly))).toBe('interval');
+      });
+
+      it('does not unlock one question short', () => {
+        expect(mainFor(snap({ ...exactly, q14: rule.minQuestions - 1 }))).toBe(
+          'noteInKey',
+        );
+      });
+
+      it('does not unlock just below the accuracy threshold', () => {
+        expect(mainFor(snap({ ...exactly, acc14: rule.minAccuracy - 0.01 }))).toBe(
+          'noteInKey',
+        );
+      });
+
+      it('does not unlock when it was all crammed into too few days', () => {
+        expect(mainFor(snap({ ...exactly, d14: rule.minPracticeDays - 1 }))).toBe(
+          'noteInKey',
+        );
+      });
+
+      it('the old easy bar (40 questions at 80% in a week) no longer unlocks it', () => {
+        expect(
+          mainFor(snap({ q7: 40, acc7: 0.8, q14: 40, acc14: 0.8, d7: 3 })),
+        ).toBe('noteInKey');
+      });
+
+      it('suggests widening the settings when doing very well but not unlocked', () => {
+        const { plan } = generatePlan(
+          inputs({
+            snapshots: {
+              noteInKey: snap({ q7: 30, acc7: 0.95, q14: 60, acc14: 0.95 }),
+            },
+          }),
+        );
+        expect(plan.blocks[0].exerciseId).toBe('noteInKey');
+        expect(plan.blocks[0].reason).toContain('Ayarlardan yeni seçenekler');
+        expect(plan.blocks[0].hint).toContain('rahatlayınca');
+      });
     });
 
-    it('does not unlock one question short', () => {
-      expect(mainFor(snap({ q7: UNLOCK_MIN_QUESTIONS - 1, acc7: 0.95 }))).toBe(
-        'noteInKey',
-      );
-    });
+    describe('default rule (e.g. Akor Türleri)', () => {
+      const passedIds = ['noteInKey', 'interval', 'chordInKey', 'rhythm'];
+      function mainForChordType(snapshot: ExerciseSnapshot) {
+        return generatePlan(
+          inputs({ passedIds, snapshots: { chordTypeInKey: snapshot } }),
+        ).plan.blocks[0].exerciseId;
+      }
 
-    it('does not unlock just below the accuracy threshold', () => {
-      expect(mainFor(snap({ q7: 100, acc7: 0.79 }))).toBe('noteInKey');
-    });
+      it('unlocks at exactly the required questions and accuracy in 7 days', () => {
+        expect(
+          mainForChordType(
+            snap({ q7: UNLOCK_MIN_QUESTIONS, acc7: UNLOCK_MIN_ACCURACY }),
+          ),
+        ).toBe('commonChordProgression');
+      });
 
-    it('only looks at the last 7 days for unlocking (older data is ignored)', () => {
-      expect(
-        mainFor(snap({ q7: 10, acc7: 1, q14: 200, acc14: 0.95 })),
-      ).toBe('noteInKey');
+      it('does not unlock one question short', () => {
+        expect(
+          mainForChordType(snap({ q7: UNLOCK_MIN_QUESTIONS - 1, acc7: 0.95 })),
+        ).toBe('chordTypeInKey');
+      });
+
+      it('does not unlock just below the accuracy threshold', () => {
+        expect(mainForChordType(snap({ q7: 100, acc7: 0.79 }))).toBe(
+          'chordTypeInKey',
+        );
+      });
+
+      it('only looks at the last 7 days (older data is ignored)', () => {
+        expect(
+          mainForChordType(snap({ q7: 10, acc7: 1, q14: 200, acc14: 0.95 })),
+        ).toBe('chordTypeInKey');
+      });
     });
 
     it('unlocks strictly in order: a solid later step does not skip an unsolid earlier one', () => {
@@ -172,8 +272,8 @@ describe('daily plan generation', () => {
         inputs({
           snapshots: {
             noteInKey: snap({ q7: 30, acc7: 0.9 }),
-            interval: snap({ q7: 60, acc7: 0.95 }),
-            chordInKey: snap({ q7: 60, acc7: 0.95 }),
+            interval: solid(),
+            chordInKey: solid(),
           },
         }),
       );
@@ -183,10 +283,7 @@ describe('daily plan generation', () => {
     it('can unlock several steps at once and remembers them', () => {
       const result = generatePlan(
         inputs({
-          snapshots: {
-            noteInKey: snap({ q7: 50, acc7: 0.9 }),
-            interval: snap({ q7: 50, acc7: 0.85 }),
-          },
+          snapshots: { noteInKey: solid(), interval: solid() },
         }),
       );
       expect(result.plan.blocks[0].exerciseId).toBe('chordInKey');
@@ -208,6 +305,7 @@ describe('daily plan generation', () => {
     it('isSolid / isWeak use the documented thresholds', () => {
       expect(isSolid(snap({ q7: 40, acc7: 0.8 }))).toBeTrue();
       expect(isSolid(snap({ q7: 0 }))).toBeFalse();
+      expect(isSolid(snap({ q7: 40, acc7: 0.8, d7: 0 }))).toBeFalse();
       expect(isWeak(snap({ q14: WEAK_MIN_QUESTIONS, acc14: 0.64 }))).toBeTrue();
       expect(isWeak(snap({ q14: WEAK_MIN_QUESTIONS, acc14: 0.65 }))).toBeFalse();
       expect(isWeak(snap({ q14: WEAK_MIN_QUESTIONS - 1, acc14: 0.1 }))).toBeFalse();
@@ -345,7 +443,7 @@ describe('daily plan generation', () => {
     it('refreshes the least recently practised exercise', () => {
       const snapshots: Record<string, ExerciseSnapshot> = {};
       ALL_IDS.forEach((id, i) => {
-        snapshots[id] = snap({ q7: 50, acc7: 0.9, daysAgo: i === 5 ? 9 : 1 });
+        snapshots[id] = solid(i === 5 ? 9 : 1);
       });
       const { plan } = generatePlan(inputs({ snapshots }));
       expect(plan.blocks[0].exerciseId).toBe(ALL_IDS[5]);
@@ -470,10 +568,113 @@ describe('daily plan generation', () => {
     });
 
     it('does not mutate its inputs', () => {
-      const input = inputs({ snapshots: { noteInKey: snap({ q7: 50, acc7: 0.9 }) } });
+      const input = inputs({ snapshots: { noteInKey: solid() } });
       const copy = JSON.parse(JSON.stringify(input));
       generatePlan(input);
       expect(JSON.parse(JSON.stringify(input))).toEqual(copy);
+    });
+  });
+
+  describe('hints', () => {
+    it('are progressive: narrow start plus a prompt to widen later', () => {
+      for (const step of CURRICULUM.filter((s) => s.hint)) {
+        expect(step.hint).toContain('rahatlayınca');
+      }
+    });
+
+    it('every step with a narrow-start hint uses the strict unlock rule', () => {
+      for (const step of CURRICULUM.filter((s) => s.hint)) {
+        expect(step.unlock).toBe(STRICT_UNLOCK_RULE);
+      }
+    });
+  });
+
+  describe('routes', () => {
+    it('defaults to /exercise/<id> and honours a custom route', () => {
+      const step: CurriculumStep = {
+        exerciseId: 'soyle',
+        why: 'x',
+        secondsPerQuestion: 10,
+        route: '/soyle',
+        title: 'Söyle',
+      };
+      expect(routeOf(CURRICULUM[0])).toBe('/exercise/noteInKey');
+      expect(routeOf(step)).toBe('/soyle');
+      expect(routeForExercise('soyle', [step])).toBe('/soyle');
+      expect(routeForExercise('interval')).toBe('/exercise/interval');
+      expect(routeForExercise('unknown')).toBe('/exercise/unknown');
+    });
+  });
+
+  describe('progress reset detection', () => {
+    const today = '2024-06-10';
+    const fp = (totalQuestions: number, earliestDay: string | null) => ({
+      totalQuestions,
+      earliestDay,
+    });
+
+    it('is false without a previous fingerprint', () => {
+      expect(isProgressReset(null, fp(5, today), today)).toBeFalse();
+    });
+
+    it('is false when the total only grows', () => {
+      expect(isProgressReset(fp(100, '2024-05-01'), fp(130, '2024-05-01'), today)).toBeFalse();
+      expect(isProgressReset(fp(100, '2024-05-01'), fp(100, '2024-05-01'), today)).toBeFalse();
+    });
+
+    it('detects a smaller total (reset)', () => {
+      expect(isProgressReset(fp(100, '2024-05-01'), fp(0, null), today)).toBeTrue();
+      expect(isProgressReset(fp(100, '2024-05-01'), fp(12, '2024-06-10'), today)).toBeTrue();
+    });
+
+    it('detects a reset followed by more practice (earliest day moved forward)', () => {
+      expect(isProgressReset(fp(100, '2024-05-01'), fp(300, '2024-06-09'), today)).toBeTrue();
+    });
+
+    it('does not mistake old-data pruning for a reset', () => {
+      expect(isProgressReset(fp(5000, '2022-04-01'), fp(4980, '2022-04-02'), today)).toBeFalse();
+    });
+
+    it('detects a block whose count today is below its baseline', () => {
+      const plan = { blocks: [{ exerciseId: 'a', baseline: 30 }] } as unknown as DailyPlan;
+      expect(hasInvalidBaseline(plan, { a: 0 })).toBeTrue();
+      expect(hasInvalidBaseline(plan, { a: 30 })).toBeFalse();
+      expect(hasInvalidBaseline(plan, { a: 31 })).toBeFalse();
+    });
+  });
+
+  describe('regenerating on the same day', () => {
+    const block = (
+      exerciseId: string,
+      questions: number,
+      baseline: number,
+    ): PlanBlock => ({ exerciseId, kind: 'main', questions, reason: 'x', baseline });
+    const plan = (...blocks: PlanBlock[]): DailyPlan => ({
+      day: '2024-06-10',
+      createdAt: 1,
+      targetMinutes: 15,
+      variation: 0,
+      blocks,
+    });
+
+    it('keeps the old baseline for exercises that were already in the plan', () => {
+      const previous = plan(block('a', 25, 10), block('b', 20, 0));
+      const next = plan(block('a', 30, 99), block('c', 5, 7));
+      const result = carryOverBaselines(next, previous, { a: 15, b: 0, c: 7 });
+      expect(result.blocks.map((b) => b.baseline)).toEqual([10, 7]);
+    });
+
+    it('keeps the old question count of a block that was already complete', () => {
+      const previous = plan(block('a', 25, 10), block('b', 20, 0));
+      const next = plan(block('a', 30, 99), block('b', 25, 99));
+      // a: 40 - 10 = 30 >= 25 complete; b: 5 of 20 not complete
+      const result = carryOverBaselines(next, previous, { a: 40, b: 5 });
+      expect(result.blocks.map((b) => b.questions)).toEqual([25, 25]);
+    });
+
+    it('compares plans by their set of exercises', () => {
+      expect(haveSameExercises(plan(block('a', 1, 0), block('b', 1, 0)), plan(block('b', 9, 0), block('a', 9, 0)))).toBeTrue();
+      expect(haveSameExercises(plan(block('a', 1, 0)), plan(block('b', 1, 0)))).toBeFalse();
     });
   });
 

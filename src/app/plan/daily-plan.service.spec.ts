@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { IonicModule } from '@ionic/angular';
 import { ExerciseService } from '../exercise/exercise.service';
 import { InMemoryStorage } from '../progress/in-memory-storage.testing';
-import { PROGRESS_STORAGE_KEY } from '../progress/progress.model';
+import { PROGRESS_STORAGE_KEY, addDays } from '../progress/progress.model';
 import {
   PROGRESS_LOCK,
   PROGRESS_NOW,
@@ -45,6 +45,26 @@ describe(DailyPlanService.name, () => {
     for (let i = 0; i < count; i++) {
       progress.recordQuestionAnswered(exerciseId, firstTry);
     }
+  }
+
+  /** Writes history straight to storage: days-ago -> exercise id -> first-try-correct questions. */
+  async function seed(days: { [daysAgo: number]: { [id: string]: number } }) {
+    const data: any = { version: 1, days: {} };
+    for (const [ago, exercises] of Object.entries(days)) {
+      const key = addDays('2024-06-10', -Number(ago));
+      data.days[key] = {};
+      for (const [id, q] of Object.entries(exercises)) {
+        data.days[key][id] = {
+          questions: q,
+          correctFirstTry: q,
+          wrongAttempts: 0,
+          practiceMs: 0,
+          lastPracticedAt: new Date(2024, 5, 10 - Number(ago), 12).getTime(),
+        };
+      }
+    }
+    await storage.set(PROGRESS_STORAGE_KEY, data);
+    boot();
   }
 
   function storedState(): StoredPlanState {
@@ -141,13 +161,10 @@ describe(DailyPlanService.name, () => {
     });
 
     it('remembers unlocked steps across days', async () => {
-      // 7 solid days on the first step
-      answer('noteInKey', 50);
-      await progress.flush();
-      setNow(6, 11);
-      boot();
-      const day2 = await service.getTodayPlan();
-      expect(day2.plan.blocks[0].exerciseId).toBe('interval');
+      // three solid days on the first step (the strict rule needs 100 questions on 3 days)
+      await seed({ 3: { noteInKey: 40 }, 2: { noteInKey: 40 }, 1: { noteInKey: 40 } });
+      const today = await service.getTodayPlan();
+      expect(today.plan.blocks[0].exerciseId).toBe('interval');
 
       // a month later, with no recent practice, the next step stays unlocked
       setNow(7, 20);
@@ -155,6 +172,13 @@ describe(DailyPlanService.name, () => {
       const later = await service.getTodayPlan();
       expect(later.plan.blocks[0].exerciseId).toBe('interval');
       expect(storedState().passedIds).toContain('noteInKey');
+    });
+
+    it('does not unlock the first step after only one short session', async () => {
+      await seed({ 1: { noteInKey: 45 } });
+      expect((await service.getTodayPlan()).plan.blocks[0].exerciseId).toBe(
+        'noteInKey',
+      );
     });
   });
 
@@ -204,17 +228,76 @@ describe(DailyPlanService.name, () => {
   });
 
   describe('regenerate and target minutes', () => {
-    it('"Planı yenile" builds a new plan with a fresh baseline', async () => {
+    it('"Planı yenile" with nothing else to offer keeps the plan and its progress', async () => {
       const first = await service.getTodayPlan();
       answer('noteInKey', 7);
       const second = await service.regeneratePlan();
+      expect(second.refreshUnavailable).toBeTrue();
+      expect(second.plan).toEqual(first.plan);
+      expect(second.blocks[0].progress.done).toBe(7);
+      // nothing was changed on disk either
+      expect(storedState().plan).toEqual(first.plan);
+      // the message is only for that one call
+      expect((await service.getTodayPlan()).refreshUnavailable).toBeUndefined();
+    });
+
+    it('"Planı yenile" with a different option rebuilds the plan and keeps progress for shared exercises', async () => {
+      await seed({
+        10: { noteInKey: 10 },
+        6: { interval: 10 },
+        1: { chordInKey: 10 },
+      });
+      await storage.set(PLAN_STORAGE_KEY, {
+        version: 1,
+        targetMinutes: 15,
+        passedIds: ['noteInKey', 'interval'],
+        variation: 0,
+        plan: null,
+        fingerprint: null,
+      });
+      boot();
+      const first = await service.getTodayPlan();
+      expect(first.plan.blocks.map((b) => b.exerciseId)).toEqual([
+        'chordInKey',
+        'noteInKey',
+        'rhythm',
+      ]);
+      answer('chordInKey', 6);
+
+      const second = await service.regeneratePlan();
+      expect(second.refreshUnavailable).toBeUndefined();
       expect(second.plan.variation).toBe(first.plan.variation + 1);
-      expect(second.plan.createdAt).toBe(nowMs);
-      expect(second.plan.blocks[0].baseline).toBe(7);
-      expect(second.blocks[0].progress.done).toBe(0);
-      // persisted
+      expect(second.plan.blocks.map((b) => b.exerciseId)).toEqual([
+        'chordInKey',
+        'interval',
+        'rhythm',
+      ]);
+      // chordInKey stayed: its 6 answered questions still count
+      expect(second.blocks[0].progress.done).toBe(6);
+      // persisted (progress is flushed first, as it would be when the app closes)
+      await progress.flush();
       boot();
       expect((await service.getTodayPlan()).plan).toEqual(second.plan);
+    });
+
+    it('changing the target keeps the progress already made today', async () => {
+      const view = await service.getTodayPlan();
+      // finish the first block and part of the second
+      answer(view.plan.blocks[0].exerciseId, view.plan.blocks[0].questions);
+      answer(view.plan.blocks[1].exerciseId, 4);
+      const before = await service.getTodayPlan();
+      expect(before.completedBlocks).toBe(1);
+
+      const after = await service.setTargetMinutes(20);
+      expect(after.targetMinutes).toBe(20);
+      expect(after.completedBlocks).toBe(1);
+      expect(after.blocks[0].progress.complete).toBeTrue();
+      expect(after.blocks[1].progress.done).toBe(4);
+      expect(after.plan.blocks.map((b) => b.baseline)).toEqual(
+        view.plan.blocks.map((b) => b.baseline),
+      );
+      // a bigger target must not reopen a block that was already finished
+      expect(after.plan.blocks[0].questions).toBe(view.plan.blocks[0].questions);
     });
 
     it('defaults to 15 minutes and persists a different target', async () => {
@@ -238,6 +321,76 @@ describe(DailyPlanService.name, () => {
       const total = (v: typeof ten) =>
         v.plan.blocks.reduce((sum, b) => sum + b.questions, 0);
       expect(total(twenty)).toBeGreaterThan(total(ten));
+    });
+  });
+
+  describe('progress reset', () => {
+    const solidWeek = {
+      3: { noteInKey: 40 },
+      2: { noteInKey: 40 },
+      1: { noteInKey: 40 },
+    };
+
+    it('does not leave the plan stuck behind an old baseline', async () => {
+      await seed({ ...solidWeek, 0: { interval: 30 } });
+      const first = await service.getTodayPlan();
+      expect(first.plan.blocks[0].exerciseId).toBe('interval');
+      expect(first.plan.blocks[0].baseline).toBe(30);
+
+      await progress.reset();
+      answer('interval', 3);
+      const after = await service.getTodayPlan();
+      // 3 answered since the reset, counted from a fresh baseline of 0..3, not hidden below 30
+      expect(after.plan.createdAt).toBe(nowMs);
+      expect(after.plan.blocks.every((b) => b.baseline <= 3)).toBeTrue();
+      answer(after.plan.blocks[0].exerciseId, 5);
+      const later = await service.getTodayPlan();
+      expect(later.blocks[0].progress.done).toBeGreaterThanOrEqual(5);
+    });
+
+    it('forgets passed steps after a reset (even if practised again the same day)', async () => {
+      await seed(solidWeek);
+      expect((await service.getTodayPlan()).plan.blocks[0].exerciseId).toBe(
+        'interval',
+      );
+      expect(storedState().passedIds).toContain('noteInKey');
+
+      await progress.reset();
+      answer('noteInKey', 2);
+      const afterReset = await service.getTodayPlan();
+      expect(afterReset.plan.blocks[0].exerciseId).toBe('noteInKey');
+      expect(storedState().passedIds).toEqual([]);
+
+      // and the next day the old unlocks do not come back
+      await progress.flush();
+      setNow(6, 11);
+      boot();
+      expect((await service.getTodayPlan()).plan.blocks[0].exerciseId).toBe(
+        'noteInKey',
+      );
+    });
+
+    it('notices a reset even when more than the old total was practised afterwards', async () => {
+      await seed(solidWeek);
+      await service.getTodayPlan();
+      expect(storedState().passedIds).toContain('noteInKey');
+
+      await progress.reset();
+      answer('noteInKey', 150); // more than the 120 before, all today
+      const view = await service.getTodayPlan();
+      expect(storedState().passedIds).toEqual([]);
+      // one day of practice is not enough for the strict rule
+      expect(view.plan.blocks[0].exerciseId).toBe('noteInKey');
+    });
+
+    it('does not mistake normal practice for a reset', async () => {
+      await seed(solidWeek);
+      const first = await service.getTodayPlan();
+      answer('interval', 10);
+      const second = await service.getTodayPlan();
+      expect(second.plan).toEqual(first.plan);
+      expect(second.blocks[0].progress.done).toBe(10);
+      expect(storedState().passedIds).toContain('noteInKey');
     });
   });
 });

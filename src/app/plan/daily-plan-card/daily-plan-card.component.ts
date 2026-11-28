@@ -12,6 +12,7 @@ import { IonicModule } from '@ionic/angular';
 import { filter } from 'rxjs';
 import { ExerciseService } from '../../exercise/exercise.service';
 import { PlayerService } from '../../services/player.service';
+import { CURRICULUM, routeForExercise } from '../curriculum';
 import { DailyPlanService, PlanBlockView, PlanView } from '../daily-plan.service';
 import { TARGET_MINUTE_OPTIONS, TargetMinutes } from '../plan.model';
 
@@ -37,7 +38,11 @@ export class DailyPlanCardComponent implements OnInit {
   readonly targetOptions = TARGET_MINUTE_OPTIONS;
   readonly view = signal<PlanView | null>(null);
   readonly settingsOpen = signal(false);
-  readonly busy = signal(false);
+  /** Süren yükleme sayısı (çakışan işlemlerde bayrak erken kapanmasın). */
+  private readonly _pending = signal(0);
+  readonly busy = computed(() => this._pending() > 0);
+  /** İlk yükleme başarısız olduysa (kart yerine iskelet sonsuza dek kalmasın). */
+  readonly loadFailed = signal(false);
 
   readonly firstIncompleteIndex = computed(
     () => this.view()?.blocks.findIndex((b) => !b.progress.complete) ?? -1,
@@ -68,7 +73,16 @@ export class DailyPlanCardComponent implements OnInit {
   }
 
   exerciseName(id: string): string {
-    return this._exerciseService.getExercise(id)?.name ?? id;
+    return (
+      this._exerciseService.getExercise(id)?.name ??
+      CURRICULUM.find((s) => s.exerciseId === id)?.title ??
+      id
+    );
+  }
+
+  /** Bölümün açılacağı adres: çerçeve alıştırması ya da müfredattaki ayrı sayfa. */
+  routeFor(id: string): string {
+    return routeForExercise(id);
   }
 
   async reload(): Promise<void> {
@@ -99,21 +113,31 @@ export class DailyPlanCardComponent implements OnInit {
     this._player.init();
   }
 
-  blockLabel(blockView: PlanBlockView): string {
-    const { done, complete } = blockView.progress;
-    return complete
-      ? `${this.exerciseName(blockView.block.exerciseId)}, tamamlandı`
-      : `${this.exerciseName(blockView.block.exerciseId)}, ${blockView.block.questions} sorudan ${done} tanesi çözüldü`;
+  /** Ekran okuyucu için tam metin: ad, durum, neden ve (görünüyorsa) ipucu. */
+  blockLabel(blockView: PlanBlockView, hintVisible: boolean): string {
+    const { block, progress } = blockView;
+    const status = progress.complete
+      ? 'tamamlandı'
+      : `${block.questions} sorudan ${progress.done} tanesi çözüldü`;
+    const parts = [`${this.exerciseName(block.exerciseId)}, ${status}`, block.reason];
+    if (hintVisible && block.hint) {
+      parts.push(`İpucu: ${block.hint}`);
+    }
+    return parts.join('. ');
   }
 
   private async _apply(pending: Promise<PlanView>): Promise<void> {
-    this.busy.set(true);
+    this._pending.update((n) => n + 1);
     try {
       this.view.set(await pending);
+      this.loadFailed.set(false);
     } catch (e) {
       console.error('Günlük plan yüklenemedi', e);
+      if (!this.view()) {
+        this.loadFailed.set(true);
+      }
     } finally {
-      this.busy.set(false);
+      this._pending.update((n) => n - 1);
     }
   }
 }

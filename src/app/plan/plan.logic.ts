@@ -3,20 +3,42 @@
  * Aynı girdi her zaman aynı planı üretir; rastgelelik yok.
  * Veri ProgressService'ten servis katmanında toplanıp buraya girdi olarak verilir.
  */
-import { fromDayKey, toDayKey } from '../progress/progress.model';
+import {
+  RETENTION_DAYS,
+  addDays,
+  fromDayKey,
+  toDayKey,
+} from '../progress/progress.model';
 import {
   CURRICULUM,
   CurriculumStep,
   DEFAULT_SECONDS_PER_QUESTION,
+  DEFAULT_UNLOCK_RULE,
+  UnlockRule,
+  unlockRuleOf,
 } from './curriculum';
-import { DailyPlan, PlanBlock, PlanBlockKind, TargetMinutes } from './plan.model';
+import {
+  DailyPlan,
+  PlanBlock,
+  PlanBlockKind,
+  ProgressFingerprint,
+  TargetMinutes,
+} from './plan.model';
 
 // ---------- Eşikler (hepsi tek yerde, kolayca ayarlanabilir) ----------
 
-/** Sıradaki konunun açılması: son 7 günde en az 40 soru VE ilk denemede en az %80 doğru. */
-export const UNLOCK_WINDOW_DAYS = 7;
-export const UNLOCK_MIN_QUESTIONS = 40;
-export const UNLOCK_MIN_ACCURACY = 0.8;
+/**
+ * Sıradaki konunun açılması: adımın kendi UnlockRule'u (bkz. curriculum.ts).
+ * Varsayılan: son 7 günde en az 40 soru VE ilk denemede en az %80 doğru.
+ * Dar ayarla başlanan adımlarda daha sıkı: 14 günde 100 soru, %85, 3 ayrı gün.
+ */
+export const UNLOCK_WINDOW_DAYS = DEFAULT_UNLOCK_RULE.windowDays;
+export const UNLOCK_MIN_QUESTIONS = DEFAULT_UNLOCK_RULE.minQuestions;
+export const UNLOCK_MIN_ACCURACY = DEFAULT_UNLOCK_RULE.minAccuracy;
+
+/** Güncel adımda son 14 günde bu kadar soru ve bu doğrulukla ama hâlâ açılmadıysa: ayarı genişlet. */
+export const WIDEN_MIN_QUESTIONS = 40;
+export const WIDEN_MIN_ACCURACY = 0.9;
 
 /** "Zorlanıyor": son 14 günde en az 20 soru VE ilk denemede %65'ten az doğru. */
 export const WEAK_WINDOW_DAYS = 14;
@@ -52,6 +74,8 @@ export interface WindowStats {
   questions: number;
   /** İlk denemede doğru oranı, 0..1; soru yoksa null. */
   accuracy: number | null;
+  /** Aralıkta bu alıştırmanın çalışıldığı farklı gün sayısı. */
+  practiceDays: number;
 }
 
 export interface ExerciseSnapshot {
@@ -89,8 +113,8 @@ export interface GeneratedPlan {
 }
 
 const EMPTY_SNAPSHOT: ExerciseSnapshot = {
-  last7: { questions: 0, accuracy: null },
-  last14: { questions: 0, accuracy: null },
+  last7: { questions: 0, accuracy: null, practiceDays: 0 },
+  last14: { questions: 0, accuracy: null, practiceDays: 0 },
   lastPracticedAt: null,
 };
 
@@ -120,12 +144,17 @@ function percent(accuracy: number | null): number {
   return Math.round((accuracy ?? 0) * 100);
 }
 
-/** Konu "sağlam" mı: son 7 günde yeterli soru ve yeterli ilk deneme doğruluğu. */
-export function isSolid(snapshot: ExerciseSnapshot): boolean {
+/** Konu "sağlam" mı: kuralın aralığında yeterli soru, doğruluk ve çalışılmış gün. */
+export function isSolid(
+  snapshot: ExerciseSnapshot,
+  rule: UnlockRule = DEFAULT_UNLOCK_RULE,
+): boolean {
+  const window = rule.windowDays === 14 ? snapshot.last14 : snapshot.last7;
   return (
-    snapshot.last7.questions >= UNLOCK_MIN_QUESTIONS &&
-    snapshot.last7.accuracy !== null &&
-    snapshot.last7.accuracy >= UNLOCK_MIN_ACCURACY
+    window.questions >= rule.minQuestions &&
+    window.accuracy !== null &&
+    window.accuracy >= rule.minAccuracy &&
+    window.practiceDays >= rule.minPracticeDays
   );
 }
 
@@ -168,7 +197,11 @@ export function findCurriculumPosition(inputs: PlanInputs): CurriculumPosition {
     const id = steps[i].exerciseId;
     if (
       alreadyPassed.has(id) ||
-      (inputs.hasAnyData && isSolid(inputs.snapshots[id] ?? EMPTY_SNAPSHOT))
+      (inputs.hasAnyData &&
+        isSolid(
+          inputs.snapshots[id] ?? EMPTY_SNAPSHOT,
+          unlockRuleOf(steps[i]),
+        ))
     ) {
       passed.add(id);
     } else {
@@ -285,6 +318,14 @@ export function generatePlan(inputs: PlanInputs): GeneratedPlan {
     mainReason = `${main.days} gündür çalışmadın. Kolay başla, yavaş yavaş ısın.`;
   } else if (isWeak(mainSnapshot)) {
     mainReason = `Biraz zorlanıyorsun (%${percent(mainSnapshot.last14.accuracy)}). Acele etmeden bir tur daha.`;
+  } else if (
+    main.step.hint &&
+    mainSnapshot.last14.questions >= WIDEN_MIN_QUESTIONS &&
+    (mainSnapshot.last14.accuracy ?? 0) >= WIDEN_MIN_ACCURACY
+  ) {
+    // Başarı yüksek ama (dar ayar yüzünden) konu henüz açılmadı: ayarı genişletmesini öner.
+    mainReason =
+      'Çok iyi gidiyorsun! Ayarlardan yeni seçenekler ekleyip kendini biraz zorla.';
   }
   add(main.step, 'main', mainReason, main.step.hint);
 
@@ -413,4 +454,86 @@ export function blockProgress(
     Math.max(0, todayQuestionsNow - block.baseline),
   );
   return { done, complete: done >= block.questions };
+}
+
+// ---------- İlerleme sıfırlama tespiti ----------
+
+/**
+ * İlerleme verisi sıfırlandı mı? Tüm zamanların soru toplamı düştüyse ya da en eski
+ * çalışılmış gün ileri kaydıysa (sıfırlayıp yeniden çalışılmış) evet.
+ * Veriler saklama süresine yaklaşırken eski günler silineceği için bu denetim atlanır.
+ */
+export function isProgressReset(
+  previous: ProgressFingerprint | null,
+  current: ProgressFingerprint,
+  today: string,
+): boolean {
+  if (!previous) {
+    return false;
+  }
+  if (
+    previous.earliestDay !== null &&
+    previous.earliestDay <= addDays(today, -(RETENTION_DAYS - 7))
+  ) {
+    return false;
+  }
+  if (current.totalQuestions < previous.totalQuestions) {
+    return true;
+  }
+  return (
+    previous.earliestDay !== null &&
+    current.earliestDay !== null &&
+    current.earliestDay > previous.earliestDay
+  );
+}
+
+/** Plandaki bir bölümün bugünkü sayısı, plan oluşturulurkenkinden azsa ilerleme sıfırlanmıştır. */
+export function hasInvalidBaseline(
+  plan: DailyPlan,
+  todayQuestions: { [exerciseId: string]: number },
+): boolean {
+  return plan.blocks.some(
+    (block) => (todayQuestions[block.exerciseId] ?? 0) < block.baseline,
+  );
+}
+
+// ---------- Aynı gün yeniden üretme ----------
+
+/** İki planda aynı alıştırma kümesi var mı (sıra ve soru sayısı önemsiz). */
+export function haveSameExercises(a: DailyPlan, b: DailyPlan): boolean {
+  const ids = (plan: DailyPlan) =>
+    plan.blocks
+      .map((block) => block.exerciseId)
+      .sort()
+      .join('|');
+  return ids(a) === ids(b);
+}
+
+/**
+ * Aynı gün içinde plan yeniden üretildiğinde (süre değişti / "Planı yenile") bugünkü
+ * ilerleme kaybolmasın: önceki planda da olan her alıştırma eski başlangıç sayısını
+ * korur. Önceki planda tamamlanmış bir bölümün soru sayısı da korunur; böylece
+ * hedef süre büyüse bile tamamlanan bölüm geri açılmaz.
+ */
+export function carryOverBaselines(
+  next: DailyPlan,
+  previous: DailyPlan,
+  todayQuestions: { [exerciseId: string]: number },
+): DailyPlan {
+  return {
+    ...next,
+    blocks: next.blocks.map((block) => {
+      const old = previous.blocks.find((b) => b.exerciseId === block.exerciseId);
+      if (!old) {
+        return block;
+      }
+      const wasComplete = blockProgress(old, todayQuestions[old.exerciseId] ?? 0)
+        .complete;
+      return {
+        ...block,
+        baseline: old.baseline,
+        questions: wasComplete ? old.questions : block.questions,
+      };
+    }),
+  };
 }

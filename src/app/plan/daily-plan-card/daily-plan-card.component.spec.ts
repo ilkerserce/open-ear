@@ -20,7 +20,7 @@ describe(DailyPlanCardComponent.name, () => {
   let progress: ProgressService;
   const nowMs = new Date(2024, 5, 10, 12, 0, 0).getTime();
 
-  async function create() {
+  async function create(waitForLoad = true) {
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
       imports: [DailyPlanCardComponent, IonicModule.forRoot()],
@@ -37,7 +37,9 @@ describe(DailyPlanCardComponent.name, () => {
     progress = TestBed.inject(ProgressService);
     fixture = TestBed.createComponent(DailyPlanCardComponent);
     fixture.detectChanges();
-    await settle();
+    if (waitForLoad) {
+      await settle();
+    }
   }
 
   async function settle() {
@@ -120,11 +122,42 @@ describe(DailyPlanCardComponent.name, () => {
     expect(qa('[data-test=plan-hint]').length).toBe(0);
   });
 
-  it('"Planı yenile" rebuilds the plan', async () => {
-    const before = fixture.componentInstance.view()!.plan.variation;
+  it('"Planı yenile" says so gently when there is nothing else to offer', async () => {
+    const before = fixture.componentInstance.view()!.plan;
+    expect(q('[data-test=plan-notice]')).toBeNull();
     q('[data-test=plan-refresh]').click();
     await settle();
-    expect(fixture.componentInstance.view()!.plan.variation).toBe(before + 1);
+    // a brand-new user always gets the same set of exercises
+    expect(q('[data-test=plan-notice]').textContent).toContain(
+      'Şu an başka bir seçenek yok',
+    );
+    expect(fixture.componentInstance.view()!.plan).toEqual(before);
+    // the message goes away on the next normal reload
+    await fixture.componentInstance.reload();
+    await settle();
+    expect(q('[data-test=plan-notice]')).toBeNull();
+  });
+
+  it('reads the reason and the hint to screen readers, not only the name', () => {
+    const labels = qa('[data-test=plan-block]').map((b) => b.getAttribute('aria-label')!);
+    const view = fixture.componentInstance.view()!;
+    expect(labels[0]).toContain('Dizi Dereceleri');
+    expect(labels[0]).toContain(view.plan.blocks[0].reason);
+    expect(labels[0]).toContain('İpucu');
+    expect(labels[1]).toContain(view.plan.blocks[1].reason);
+    expect(labels[1]).not.toContain('İpucu');
+  });
+
+  it('keeps busy on while overlapping requests are running', async () => {
+    const card = fixture.componentInstance;
+    expect(card.busy()).toBeFalse();
+    const first = card.reload();
+    const second = card.regenerate();
+    expect(card.busy()).toBeTrue();
+    await first;
+    expect(card.busy()).toBeTrue();
+    await second;
+    expect(card.busy()).toBeFalse();
   });
 
   it('lets the user pick 10, 15 or 20 minutes', async () => {
@@ -146,6 +179,17 @@ describe(DailyPlanCardComponent.name, () => {
     await progress.flush();
     await create();
     expect(fixture.componentInstance.view()!.plan).toEqual(first);
+  });
+
+  it('reserves space with a skeleton until the plan has loaded', async () => {
+    fixture.destroy();
+    await progress.flush();
+    await create(false);
+    expect(q('[data-test=plan-skeleton]')).not.toBeNull();
+    expect(q('[data-test=plan-block]')).toBeNull();
+    await settle();
+    expect(q('[data-test=plan-skeleton]')).toBeNull();
+    expect(q('[data-test=plan-block]')).not.toBeNull();
   });
 
   it('makes no network requests of its own', () => {
