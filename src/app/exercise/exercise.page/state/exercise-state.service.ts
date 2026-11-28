@@ -14,8 +14,12 @@ import { filter, map } from 'rxjs/operators';
 import { AnswerReportingService } from '../../../services/answer-reporting.service';
 import { DronePlayerService } from '../../../services/drone-player.service';
 import { ExerciseSettingsDataService } from '../../../services/exercise-settings-data.service';
-import { PartToPlay, PlayerService } from '../../../services/player.service';
 import { ProgressService } from '../../../progress/progress.service';
+import {
+  PartToPlay,
+  PlayableInstrumentName,
+  PlayerService,
+} from '../../../services/player.service';
 import { YouTubePlayerService } from '../../../services/you-tube-player.service';
 import { listenToChanges } from '../../../shared/ts-utility/rxjs/listen-to-changes';
 import Exercise, {
@@ -73,9 +77,10 @@ export class ExerciseStateService<
     this._activatedRoute.snapshot.params['id']!,
   );
 
-  private readonly _globalSettings = signal<GlobalExerciseSettings>(
-    DEFAULT_EXERCISE_SETTINGS,
-  );
+  private readonly _globalSettings = signal<GlobalExerciseSettings>({
+    ...DEFAULT_EXERCISE_SETTINGS,
+    ...this.exercise.defaultGlobalSettings,
+  });
   private readonly _exerciseSettings = signal<GSettings>(
     this.exercise.settingsConfig.defaults,
   );
@@ -260,10 +265,7 @@ export class ExerciseStateService<
         const partToPlay = toSteadyPart(
           toGetter(currentSegment.playOnWrong)(answer),
         );
-        this._notesPlayer.playPart(
-          partToPlay,
-          this._globalSettings().instrument,
-        );
+        this._notesPlayer.playPart(partToPlay, this._instrument);
       }
     }
     if (isRight || this._globalSettings().revealAnswerAfterFirstMistake) {
@@ -469,7 +471,11 @@ export class ExerciseStateService<
       this.exercise.id,
     );
     this._globalSettings.set(
-      defaults(savedSettings?.globalSettings, DEFAULT_EXERCISE_SETTINGS),
+      defaults(
+        savedSettings?.globalSettings,
+        this.exercise.defaultGlobalSettings,
+        DEFAULT_EXERCISE_SETTINGS,
+      ),
     );
     this._exerciseSettings.set(
       defaults(
@@ -499,10 +505,7 @@ export class ExerciseStateService<
     if (!partToPlay) {
       return;
     }
-    this._notesPlayer.playPart(
-      toSteadyPart(partToPlay),
-      this._globalSettings().instrument,
-    );
+    this._notesPlayer.playPart(toSteadyPart(partToPlay), this._instrument);
   }
 
   async onQuestionPlayingFinished(): Promise<void> {
@@ -581,10 +584,21 @@ export class ExerciseStateService<
     await this._youtubePlayer.onStop();
   }
 
+  /**
+   * The instrument everything in the current question is played with
+   * */
+  private get _instrument(): PlayableInstrumentName {
+    return (
+      (this._currentQuestion.type !== 'youtube' &&
+        this._currentQuestion.instrument) ||
+      this._globalSettings().instrument
+    );
+  }
+
   private _getCurrentQuestionPartsToPlay(): PartToPlay[] {
-    return this._currentQuestion.segments.map(
+    const segmentParts = this._currentQuestion.segments.map(
       (segment, i: number): PartToPlay => ({
-        instrumentName: this._globalSettings().instrument,
+        instrumentName: this._instrument,
         partOrTime: toSteadyPart(segment.partToPlay),
         beforePlaying: () => {
           this._currentlyPlayingSegments.add(i);
@@ -598,6 +612,25 @@ export class ExerciseStateService<
         playAfter: segment.playAfter,
       }),
     );
+
+    const leadIn =
+      this._currentQuestion.type !== 'youtube' && this._currentQuestion.leadIn;
+    if (!leadIn) {
+      return segmentParts;
+    }
+
+    segmentParts.forEach((part) => {
+      if (!_.isNil(part.playAfter)) {
+        part.playAfter += 1;
+      }
+    });
+    return [
+      {
+        instrumentName: this._instrument,
+        partOrTime: leadIn,
+      },
+      ...segmentParts,
+    ];
   }
 
   private _getAfterCorrectAnswerParts(): PartToPlay[] {
@@ -611,7 +644,7 @@ export class ExerciseStateService<
           this._highlightedAnswer.set(answerToHighlight || null);
         },
         partOrTime: partToPlay,
-        instrumentName: this._globalSettings().instrument,
+        instrumentName: this._instrument,
       }),
     );
   }

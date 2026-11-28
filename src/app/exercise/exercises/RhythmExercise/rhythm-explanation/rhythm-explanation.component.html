@@ -1,0 +1,72 @@
+<p>
+  Ritim, seslerin <b>ne zaman</b> çaldığıdır. Müziğin altında hep düzenli bir
+  <b>vuruş</b> vardır; şarkı dinlerken ayağınla tempo tuttuğun an gibi.
+</p>
+<p>
+  Bu alıştırmada önce <b>tık sesleriyle bir sayım</b> duyacaksın (ilk tık daha
+  yüksektir). Her tık bir vuruştur ve sayım sana ritmin hızını gösterir. Hemen
+  ardından <b>davul sesiyle</b> kısa bir ritim çalınır.
+</p>
+<p>
+  Her vuruşta hangi ritim kalıbının çaldığını bul ve düğmelere soldan sağa
+  sırayla bas. Örneğin 4 vuruşluk bir ritimde 4 cevap seçersin.
+</p>
+
+<app-info-panel>
+  <b>İpucu!</b> Tıklarla birlikte elinle dizine vur ya da içinden "bir, iki, üç,
+  dört" diye say. Kalıpların altındaki heceleri ("ta", "ti-ti"...) yüksek sesle
+  söylemek de çok yardımcı olur.
+</app-info-panel>
+
+<h2>Ritim kalıpları</h2>
+<p>
+  Her kalıp tam <b>bir vuruş</b> sürer. Fark, o vuruşun içinde kaç ses olduğu ve
+  seslerin nereye düştüğüdür. (Dinlemek için "Dinle"ye dokun: 4 tık sayım, sonra
+  aynı kalıp 4 kez çalar.)
+</p>
+
+<ion-list>
+  @for (cell of cells; track cell.id) {
+    <ion-item>
+      <div class="rhythm-explanation__notation" slot="start">
+        <span [innerHTML]="cell.labelHtml"></span>
+      </div>
+      <ion-label class="ion-text-wrap">
+        <h3>
+          {{ cell.name }}
+          <span class="rhythm-explanation__syllables"
+            >"{{ cell.syllables }}"</span
+          >
+        </h3>
+        <p>{{ cell.description }}</p>
+      </ion-label>
+      <ion-button
+        [attr.aria-label]="cell.name + ' dinle'"
+        (click)="play(cell.id)"
+        slot="end"
+        fill="clear"
+      >
+        Dinle
+      </ion-button>
+    </ion-item>
+  }
+</ion-list>
+
+<h2>Notaları okumak</h2>
+<p>
+  Siyah yuvarlak <b>nota başı</b>, ondan yukarı çıkan çizgi <b>sap</b>tır.
+  Sapları birleştiren kalın çizgiye <b>kiriş</b> denir. Kiriş sayısı arttıkça
+  sesler hızlanır: bir kiriş sekizlik, iki kiriş onaltılıktır. Nota başının
+  yanındaki <b>nokta</b>, o notayı yarısı kadar uzatır.
+</p>
+<p>
+  Ses olmayan yerler <b>sus</b> işaretiyle gösterilir. Dörtlük sus zikzak bir
+  çizgiye, sekizlik sus ise küçük bir 7'ye benzer.
+</p>
+
+<app-info-panel>
+  Yeni başlıyorsan yalnızca <b>dörtlük</b>, <b>iki sekizlik</b> ve
+  <b>dörtlük sus</b> ile başla. Bunlar kolaylaşınca alıştırma ayarlarından
+  (<ion-icon name="settings-outline"></ion-icon>) yeni kalıplar ekle ve vuruş
+  sayısını ya da tempoyu değiştir.
+</app-info-panel>

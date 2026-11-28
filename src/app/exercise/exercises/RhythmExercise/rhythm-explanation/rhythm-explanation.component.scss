@@ -1,0 +1,11 @@
+.rhythm-explanation__notation {
+  min-width: 52px;
+  display: flex;
+  justify-content: center;
+  color: var(--ion-text-color, #000);
+}
+
+.rhythm-explanation__syllables {
+  font-weight: normal;
+  color: var(--ion-color-medium);
+}
