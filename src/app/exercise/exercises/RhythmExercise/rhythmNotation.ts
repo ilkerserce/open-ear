@@ -17,7 +17,9 @@ import {
  * dark mode, the answered boxes at the top, the settings page).
  * */
 
-export const NOTATION_VIEWBOX_HEIGHT = 46;
+/** The top of the drawing is above y=0, to make room for the triplet "3" above the beam */
+const VIEWBOX_TOP = -4.5;
+export const NOTATION_VIEWBOX_HEIGHT = 46 - VIEWBOX_TOP;
 
 const HEAD_Y = 38;
 const HEAD_RX = 5;
@@ -31,6 +33,9 @@ const NOTE_SPACING = 13;
 const FIRST_X = 7;
 const DOT_EXTRA_SPACE = 3;
 const SIXTEENTH_STUB_LENGTH = 5;
+const TUPLET_TOP = -3;
+const TUPLET_HEIGHT = 12;
+const TUPLET_STROKE_WIDTH = 1.8;
 
 const beamableValues: RhythmSymbol['value'][] = [
   'eighth',
@@ -178,11 +183,14 @@ export function getRhythmNotationSvg(cellId: RhythmCellId): RhythmNotationSvg {
     }
     flushRun();
 
-    // triplet "3" above the beam
+    // triplet "3" above the beam (a flat-top "3": top bar, diagonal, round lower bowl)
     if (beamedIndexes.some((i) => symbols[i].value === 'triplet-eighth')) {
       const cx = (stemX(first) + stemX(last)) / 2;
+      const x = (dx: number) => round(cx + dx);
+      const y = (fraction: number) =>
+        round(TUPLET_TOP + fraction * TUPLET_HEIGHT);
       elements.push(
-        `<path class="tuplet" d="M${round(cx - 2.6)} 1.4 H${round(cx + 2.2)} L${round(cx - 0.4)} 4.8 Q${round(cx + 3)} 4.8 ${round(cx + 3)} 7.3 Q${round(cx + 3)} 10 ${round(cx - 0.2)} 10 Q${round(cx - 2.2)} 10 ${round(cx - 3)} 8.8" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+        `<path class="tuplet" d="M${x(-3.6)} ${y(0)} H${x(3.1)} L${x(-0.6)} ${y(0.4)} Q${x(4.2)} ${y(0.4)} ${x(4.2)} ${y(0.69)} Q${x(4.2)} ${y(1)} ${x(-0.3)} ${y(1)} Q${x(-3.1)} ${y(1)} ${x(-4.2)} ${y(0.86)}" fill="none" stroke="#000" stroke-width="${TUPLET_STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>`,
       );
     }
   }
@@ -192,7 +200,7 @@ export function getRhythmNotationSvg(cellId: RhythmCellId): RhythmNotationSvg {
   return {
     width,
     height,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${elements.join('')}</svg>`,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 ${VIEWBOX_TOP} ${width} ${height}" width="${width}" height="${height}">${elements.join('')}</svg>`,
   };
 }
 
@@ -226,19 +234,20 @@ export function getRhythmNotationCss(): string {
   const cellRules = allRhythmCellIds.map((cellId) => {
     const { svg, width, height } = getRhythmNotationSvg(cellId);
     const url = toCssDataUrl(svg);
-    return `.rhythm-label .${cssClassOf(cellId)}{--rhythm-aspect:${round(width / height)};-webkit-mask-image:${url};mask-image:${url};}`;
+    return `.rhythm-label .rhythm-notation.${cssClassOf(cellId)}{--rhythm-aspect:${round(width / height)};-webkit-mask-image:${url};mask-image:${url};}`;
   });
 
   return [
-    `.rhythm-label{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.1;--rhythm-notation-height:36px;}`,
-    `.rhythm-label .rhythm-notation{display:block;flex:none;margin:0;height:var(--rhythm-notation-height);width:calc(var(--rhythm-notation-height) * var(--rhythm-aspect));background-color:currentColor;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;-webkit-mask-size:contain;mask-size:contain;}`,
+    `.rhythm-label{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.1;--rhythm-notation-height:40px;}`,
+    // the class is doubled to beat the answer button's `::ng-deep * {width: 100%}` rule
+    `.rhythm-label .rhythm-notation.rhythm-notation{display:block;flex:none;margin:0;height:var(--rhythm-notation-height);width:calc(var(--rhythm-notation-height) * var(--rhythm-aspect));background-color:currentColor;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;-webkit-mask-size:contain;mask-size:contain;}`,
     `.rhythm-label .rhythm-label__caption{display:block;width:auto;font-size:0.8em;text-transform:none;letter-spacing:0;white-space:nowrap;}`,
     // answer buttons grow to fit notation + caption
     `ion-button:has(.rhythm-label){height:auto;min-height:60px;--padding-top:4px;--padding-bottom:4px;}`,
     // answer rows have a fixed height for one line of text; let them grow with the buttons
     `app-answers-row:has(.rhythm-label){height:auto;min-height:60px;}`,
     // the small "answered" boxes above the buttons only show the notation
-    `app-answer-indication .rhythm-label{--rhythm-notation-height:28px;}`,
+    `app-answer-indication .rhythm-label{--rhythm-notation-height:31px;}`,
     `app-answer-indication .rhythm-label .rhythm-label__caption{display:none;}`,
     ...cellRules,
   ].join('\n');

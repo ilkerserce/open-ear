@@ -42,6 +42,9 @@ import AnswerList = Exercise.AnswerList;
 import Answer = Exercise.Answer;
 import getAnswerListIterator = Exercise.getAnswerListIterator;
 
+/** How long the highlight goes off between two highlights of the same answer */
+const HIGHLIGHT_GAP_MS = 90;
+
 const DEFAULT_EXERCISE_SETTINGS: GlobalExerciseSettings = {
   playCadence: true,
   adaptive: false,
@@ -370,6 +373,8 @@ export class ExerciseStateService<
         partsToPlay.push(...this._getAfterCorrectAnswerParts());
       }
       await this._notesPlayer.playMultipleParts(partsToPlay);
+      // the after-correct-answer replay above highlights answers, don't leave the last one lit
+      this._setHighlightedAnswer(null);
     }
     await this._afterPlaying();
   }
@@ -463,6 +468,20 @@ export class ExerciseStateService<
 
     if (!this.exerciseLogic().isQuestionValid?.(this._currentQuestion)) {
       this.nextQuestion();
+      return;
+    }
+
+    // The question stays, but settings that only change how it sounds
+    // (e.g. Ritim's click track) are baked into its parts,
+    // so rebuild it from its id with the new settings. The answers so far stay valid.
+    const questionId = this._currentQuestion.id;
+    const rebuiltQuestion =
+      questionId && this.exerciseLogic().getQuestionById?.(questionId);
+    if (
+      rebuiltQuestion &&
+      rebuiltQuestion.segments.length === this._currentQuestion.segments.length
+    ) {
+      this._currentQuestion = rebuiltQuestion;
     }
   }
 
@@ -641,7 +660,7 @@ export class ExerciseStateService<
     return this._currentQuestion.afterCorrectAnswer.map(
       ({ partToPlay, answerToHighlight }): PartToPlay => ({
         beforePlaying: () => {
-          this._highlightedAnswer.set(answerToHighlight || null);
+          this._setHighlightedAnswer(answerToHighlight || null);
         },
         partOrTime: partToPlay,
         instrumentName: this._instrument,
@@ -657,7 +676,27 @@ export class ExerciseStateService<
     }
 
     await this._notesPlayer.playMultipleParts(afterCorrectAnswerParts);
+    this._setHighlightedAnswer(null);
+  }
+
+  private _highlightVersion = 0;
+
+  /**
+   * When the same answer is highlighted twice in a row (e.g. a repeated rhythm cell),
+   * the highlight goes off for a moment, so the user sees two flashes instead of one long one.
+   * */
+  private _setHighlightedAnswer(answer: string | null): void {
+    const version = ++this._highlightVersion;
+    if (answer === null || this._highlightedAnswer() !== answer) {
+      this._highlightedAnswer.set(answer);
+      return;
+    }
     this._highlightedAnswer.set(null);
+    setTimeout(() => {
+      if (version === this._highlightVersion) {
+        this._highlightedAnswer.set(answer);
+      }
+    }, HIGHLIGHT_GAP_MS);
   }
 
   private _getAnswerToLabelStringMap() {

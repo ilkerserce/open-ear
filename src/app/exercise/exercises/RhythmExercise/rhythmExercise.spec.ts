@@ -269,10 +269,17 @@ describe('rhythmExercise', () => {
   });
 
   describe('count-in', () => {
-    it('should be one bar long, but at least 3 clicks', () => {
+    it('should be 4 clicks (3 for a 3-beat bar), however long the bar is', () => {
       expect([1, 2, 3, 4, 5, 6, 7, 8].map(getCountInBeats)).toEqual([
-        4, 4, 3, 4, 5, 6, 7, 8,
+        4, 4, 3, 4, 4, 4, 4, 4,
       ]);
+      const longBar = rhythmExercise
+        .logic(settingsWith({ numberOfSegments: 8 }))
+        .getQuestion() as NotesQuestion<RhythmCellId>;
+      expect(longBar.leadIn!.length).toBe(4);
+      expect(longBar.info).toBe(
+        '4 tıklık sayımdan sonra 8 vuruşluk ritim çalınır',
+      );
     });
 
     it('should click on every beat with an accent on the first', () => {
@@ -517,6 +524,45 @@ describe('rhythmExercise', () => {
         expect(url.startsWith('url("data:image/svg+xml,')).toBeTrue();
       }
       expect(css).not.toMatch(/https?:/);
+    });
+
+    it('should keep its size inside an answer cell, and hide the caption in the answered boxes', () => {
+      ensureRhythmNotationStyles();
+      // same specificity as the answer cell's compiled `::ng-deep * {width: 100%}`
+      const cellStyle = document.createElement('style');
+      cellStyle.textContent =
+        '.answer-cell[data-test-cell] *{width:100%;margin:0;}';
+      document.head.appendChild(cellStyle);
+      const container = document.createElement('div');
+      container.innerHTML =
+        `<div class="answer-cell" data-test-cell style="width:200px">${getRhythmCellLabelHtml('quarter')}</div>` +
+        `<app-answer-indication>${getRhythmCellLabelHtml('triplet')}</app-answer-indication>`;
+      document.body.appendChild(container);
+      try {
+        const notation = container.querySelector(
+          '.answer-cell .rhythm-notation',
+        )!;
+        const { width, height } = notation.getBoundingClientRect();
+        const { width: svgWidth, height: svgHeight } =
+          getRhythmNotationSvg('quarter');
+        expect(height).toBe(40);
+        expect(width).toBeCloseTo((40 * svgWidth) / svgHeight, 0);
+        expect(
+          getComputedStyle(
+            container.querySelector('.answer-cell .rhythm-label__caption')!,
+          ).display,
+        ).toBe('block');
+        expect(
+          getComputedStyle(
+            container.querySelector(
+              'app-answer-indication .rhythm-label__caption',
+            )!,
+          ).display,
+        ).toBe('none');
+      } finally {
+        container.remove();
+        cellStyle.remove();
+      }
     });
   });
 });

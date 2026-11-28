@@ -24,12 +24,12 @@ function ticks(n: number): string {
 }
 
 /**
- * The count-in is one bar of the question's meter (N clicks),
- * but never shorter than 3 clicks, so the tempo is always clear.
- * Very short bars (1-2 beats) get a standard 4-click count-in.
+ * A standard "1, 2, 3, 4" count-in, whatever the length of the bar,
+ * so long bars don't make the user wait (8 clicks would be 6 s at 80 BPM).
+ * A 3-beat bar (3/4 meter) gets a 3-click count-in, as musicians would count it.
  * */
 export function getCountInBeats(numberOfBeats: number): number {
-  return numberOfBeats >= 3 ? numberOfBeats : 4;
+  return numberOfBeats === 3 ? 3 : 4;
 }
 
 /**

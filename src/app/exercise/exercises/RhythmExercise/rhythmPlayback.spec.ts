@@ -16,7 +16,7 @@ import {
   rhythmPercussionNotes,
 } from '../../../services/synth-instruments';
 import { timeoutAsPromise } from '../../../shared/ts-utility';
-import { Exercise } from '../../exercise-logic';
+import { Exercise, NotesQuestion } from '../../exercise-logic';
 import { ExerciseTestingModule } from '../../exercise-testing.module';
 import { ExerciseStateService } from '../../exercise.page/state/exercise-state.service';
 import { RhythmCellId } from './rhythmCells';
@@ -25,7 +25,7 @@ import {
   getRhythmQuestionId,
   rhythmExercise,
 } from './rhythmExercise';
-import { TONE_PPQ } from './rhythmPlayback';
+import { TONE_PPQ, getCountInBeats } from './rhythmPlayback';
 
 /**
  * Nobody can listen to the result, so timing is proven numerically:
@@ -299,7 +299,8 @@ describe('rhythm playback timing (rendered with Tone.Offline)', () => {
         }
 
         const secondsPerBeat = 60 / bpm;
-        const countInBeats = bar.length; // bars here have >= 3 beats
+        const countInBeats = 4; // these bars have 5 and 6 beats
+        expect(getCountInBeats(bar.length)).toBe(countInBeats);
         const totalBeats = countInBeats + bar.length;
         const { samples, sampleRate, triggers } = await renderOffline(
           parts,
@@ -522,9 +523,100 @@ describe('rhythm playback timing (rendered with Tone.Offline)', () => {
       state.answer(cell);
     }
     await timeoutAsPromise();
+
+    // the player runs each part's beforePlaying, so the replay highlights the cells
+    const highlightedWhilePlaying: (string | null)[] = [];
+    (
+      TestBed.inject(PlayerService).playMultipleParts as jasmine.Spy
+    ).and.callFake(async (parts: PartToPlay[]) => {
+      played.push(_.cloneDeep(parts));
+      for (const part of parts) {
+        part.beforePlaying?.();
+        highlightedWhilePlaying.push(state.highlightedAnswer());
+      }
+    });
     await state.playCurrentCadenceAndQuestion();
     const last = _.last(played)!;
     expect(last.length).toBe(1 + bar.length + bar.length);
+    expect(highlightedWhilePlaying.slice(-bar.length)).toEqual([
+      'quarter',
+      'eighths',
+      'quarter',
+      null, // the same cell again: the highlight goes off for a moment first
+    ]);
+    // the highlight doesn't stay on after playing
+    expect(state.highlightedAnswer()).toBeNull();
+    await timeoutAsPromise(150);
+    expect(state.highlightedAnswer()).toBeNull();
+  });
+
+  it('a repeated cell flashes twice in the replay instead of one long highlight', async () => {
+    const bar: RhythmCellId[] = ['quarter', 'quarter', 'eighths', 'eighths'];
+    const { state, played } = await setUpExerciseScreen(
+      fixedBarExercise(bar, { playAfterCorrectAnswer: true }, 80),
+    );
+    for (const cell of bar) {
+      state.answer(cell);
+    }
+    await timeoutAsPromise();
+    const replay = _.last(played)!;
+    expect(replay.length).toBe(bar.length);
+
+    replay[0].beforePlaying!();
+    expect(state.highlightedAnswer()).toBe('quarter');
+    replay[1].beforePlaying!();
+    expect(state.highlightedAnswer()).toBeNull();
+    await timeoutAsPromise(150);
+    expect(state.highlightedAnswer()).toBe('quarter');
+    replay[2].beforePlaying!();
+    expect(state.highlightedAnswer()).toBe('eighths');
+    replay[3].beforePlaying!();
+    expect(state.highlightedAnswer()).toBeNull();
+    await timeoutAsPromise(150);
+    expect(state.highlightedAnswer()).toBe('eighths');
+  });
+
+  it('changing the click or replay setting applies to the current question right away', async () => {
+    const bar: RhythmCellId[] = [
+      'quarter-rest',
+      'eighths',
+      'quarter',
+      'quarter',
+    ];
+    const { state } = await setUpExerciseScreen(
+      fixedBarExercise(
+        bar,
+        { pulseDuringRhythm: true, playAfterCorrectAnswer: true },
+        80,
+      ),
+    );
+    const question = () => state.currentQuestion as NotesQuestion<RhythmCellId>;
+    const questionId = question().id;
+    const hasPulse = () =>
+      (question().segments[0].partToPlay as NoteEvent[]).some(
+        (event) => !_.isEmpty(event.notes),
+      );
+    expect(hasPulse()).toBeTrue();
+    expect(question().afterCorrectAnswer).toBeDefined();
+    expect(state.answer('quarter-rest')).toBeTrue();
+
+    state.updateSettings({
+      globalSettings: state.globalSettings(),
+      exerciseSettings: {
+        ...rhythmExercise.settingsConfig.defaults,
+        includedAnswers: _.uniq(bar),
+        numberOfSegments: bar.length,
+        pulseDuringRhythm: false,
+        playAfterCorrectAnswer: false,
+      },
+    });
+
+    // same question, the answer given so far is kept
+    expect(question().id).toBe(questionId);
+    expect(state.currentAnswers()[0].answer).toBe('quarter-rest');
+    // but it sounds with the new settings
+    expect(hasPulse()).toBeFalse();
+    expect(question().afterCorrectAnswer).toBeUndefined();
   });
 
   it('tapping an answer after the question is done plays that cell on the percussion kit', async () => {

@@ -16,8 +16,8 @@ const descriptions: Record<RhythmCellId, string> = {
   quarter: 'Vuruş başına tek ses.',
   eighths: 'Vuruş ikiye bölünür: iki eşit ses.',
   sixteenths: 'Vuruş dörde bölünür: dört hızlı ses.',
-  'eighth-sixteenths': 'Önce bir orta ses, sonra iki hızlı ses.',
-  'sixteenths-eighth': 'Önce iki hızlı ses, sonra bir orta ses.',
+  'eighth-sixteenths': 'Önce bir uzun ses, sonra iki kısa ses.',
+  'sixteenths-eighth': 'Önce iki kısa ses, sonra bir uzun ses.',
   'dotted-eighth-sixteenth':
     'Uzun-kısa: ilk ses vuruşun dörtte üçü kadar sürer, ikincisi kısa gelir. Sekerek yürümeye benzer.',
   triplet: 'Vuruş üçe bölünür: üç eşit ses. Üstündeki "3" bunu gösterir.',
@@ -40,7 +40,6 @@ export class RhythmExplanationComponent {
     (cellId) => ({
       id: cellId,
       name: rhythmCells[cellId].name,
-      syllables: rhythmCells[cellId].syllables,
       description: descriptions[cellId],
       labelHtml: getRhythmCellLabelHtml(cellId),
     }),
