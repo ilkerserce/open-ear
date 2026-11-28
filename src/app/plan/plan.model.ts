@@ -89,6 +89,7 @@ const BLOCK_KINDS: readonly PlanBlockKind[] = [
   'variety',
   'extra',
   'preview',
+  'side',
 ];
 
 function isTargetMinutes(value: unknown): value is TargetMinutes {
@@ -131,6 +132,7 @@ function sanitizePlan(raw: unknown): DailyPlan | null {
       reason: b.reason,
       ...(typeof b.hint === 'string' ? { hint: b.hint } : {}),
       baseline: b.baseline,
+      ...(b.optional === true ? { optional: true as const } : {}),
     });
   }
   if (blocks.length === 0) {

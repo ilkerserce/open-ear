@@ -236,6 +236,44 @@ describe(DailyPlanService.name, () => {
       );
     });
 
+    it('a plan with an optional side block survives reloads with its progress, and the side block is not required', async () => {
+      // the first four steps solid: Akor Türleri is the main topic, Duyduğunu Söyle is reached
+      const solidDay = { noteInKey: 40, interval: 40, chordInKey: 40, rhythm: 40 };
+      await seed({ 3: solidDay, 2: solidDay, 1: solidDay });
+      const first = await service.getTodayPlan();
+      const sideIndex = first.plan.blocks.findIndex((b) => b.kind === 'side');
+      expect(sideIndex).toBeGreaterThan(0);
+      const side = first.plan.blocks[sideIndex];
+      expect(side.exerciseId).toBe('singBack');
+      expect(side.optional).toBeTrue();
+      expect(storedState().plan!.blocks[sideIndex].optional).toBeTrue();
+      expect(first.requiredBlocks).toBe(first.blocks.length - 1);
+
+      answer('chordTypeInKey', 3);
+      answer('singBack', 2);
+      await progress.flush();
+      setNow(6, 10, 18);
+      boot();
+      const second = await service.getTodayPlan();
+      expect(second.plan).toEqual(first.plan); // not rebuilt: same blocks and baselines
+      expect(second.blocks[0].progress.done).toBe(3);
+      expect(second.blocks[sideIndex].progress.done).toBe(2);
+
+      // every required block done, the side block not: the day is complete
+      for (const { block } of second.blocks) {
+        if (!block.optional) {
+          answer(block.exerciseId, block.questions);
+        }
+      }
+      await progress.flush();
+      boot();
+      const done = await service.getTodayPlan();
+      expect(done.plan).toEqual(first.plan);
+      expect(done.blocks[sideIndex].progress.complete).toBeFalse();
+      expect(done.completedBlocks).toBe(done.requiredBlocks);
+      expect(done.allDone).toBeTrue();
+    });
+
     it('keeps counting correctly after a reload', async () => {
       await service.getTodayPlan();
       answer('noteInKey', 6);
