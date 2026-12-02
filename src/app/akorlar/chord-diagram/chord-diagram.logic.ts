@@ -82,6 +82,7 @@ export interface DiagramLayout {
   readonly stringNameY: number;
   readonly letterY: number;
   readonly baseFretLabelX: number;
+  readonly baseFretLabelAnchor: 'start' | 'end';
   readonly baseFretLabelY: number;
 }
 
@@ -181,7 +182,9 @@ export function layoutDiagram(
     stringNameY: bottom + 42,
     letterY: bottom + 58,
     // two lines ("7." over "perde") left of the first fret row, clear of a barre's rounded end
-    baseFretLabelX: LEFT - DOT_RADIUS - 4,
+    // next to the thick string: on the left, or on the right when mirrored
+    baseFretLabelX: mirrored ? right + DOT_RADIUS + 4 : LEFT - DOT_RADIUS - 4,
+    baseFretLabelAnchor: mirrored ? 'start' : 'end',
     baseFretLabelY: yOf(baseFret) - 2,
   };
 }

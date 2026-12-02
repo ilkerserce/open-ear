@@ -220,6 +220,23 @@ export const CHORD_TYPES: Readonly<Record<ChordTypeId, ChordTypeInfo>> = {
   },
 };
 
+/** Shown with the passing slash chords (bass not in the chord), see PASSING_SLASH_CHORDS. */
+export const PASSING_CHORD_TEXT =
+  'Geçiş akoru: bas notası akordan değil; bir akordan diğerine yürürken kullanılır.';
+
+/** A typical progression for each passing slash chord (by chord id). */
+export const PASSING_CHORD_USES: Readonly<Record<string, string>> = {
+  'D/C': 'D → D/C → G/B',
+  'G/F#': 'G → G/F♯ → Em',
+  'G/F': 'G → G/F → C/E',
+  'Am/G': 'Am → Am/G → F',
+  'A/G': 'A → A/G → D/F♯',
+  'A/G#': 'A → A/G♯ → F♯m',
+  'Em/D': 'Em → Em/D → C',
+  'F/E': 'F → F/E → Dm',
+  'C/B': 'C → C/B → Am',
+};
+
 /** Explains slash chords in the legend. */
 export const SLASH_CHORD_DESCRIPTION =
   'D/F♯ gibi akorlar: eğik çizgiden sonraki nota, en kalın (en pes) çalınan notadır. Bas yürüyüşlerinde akorlar arasını yumuşatır.';
@@ -436,13 +453,19 @@ function computeSearchKeys(
     const letterTurkishSign =
       rootSpelling.letter + TURKISH_SIGN[rootSpelling.accidental];
     const turkishRoot = spellingTurkish(rootSpelling);
-    const roots = [letter, letterTurkishSign, turkishRoot];
+    // "Sol#", "Solb" (♯/♭ normalize to #/b)
+    const turkishRootSign =
+      LETTER_TURKISH[rootSpelling.letter] + ASCII_SIGN[rootSpelling.accidental];
+    const roots = [letter, letterTurkishSign, turkishRoot, turkishRootSign];
     for (const r of roots) {
       for (const suffix of suffixes) {
         if (bass) {
           for (const b of bassAliases) {
             keys.add(`${r}${suffix}/${spellingAscii(b)}`);
             keys.add(`${r}${suffix}/${spellingTurkish(b)}`);
+            keys.add(
+              `${r}${suffix}/${LETTER_TURKISH[b.letter]}${ASCII_SIGN[b.accidental]}`,
+            );
           }
         } else {
           keys.add(`${r}${suffix}`);
@@ -474,7 +497,7 @@ export function searchChords(
   const results: Array<{ entry: ChordEntry; score: number; order: number }> =
     [];
   entries.forEach((entry) => {
-    // 0 = exact; 1xx = starts with the query (xx = letters left over); 1000 = contains it
+    // 0 = exact; 1xx/2xx = starts with the query (xx = letters left over); 1000 = contains it
     let best = Infinity;
     for (const k of searchKeys(entry)) {
       if (k === q) {
@@ -482,7 +505,12 @@ export function searchChords(
         break;
       }
       if (k.startsWith(q)) {
-        best = Math.min(best, 100 + Math.min(k.length - q.length, 99));
+        // "sol" → G chords before "sol#…"/"solb…" (another root)
+        const otherRoot = /^[#b]/.test(k.slice(q.length)) ? 100 : 0;
+        best = Math.min(
+          best,
+          100 + otherRoot + Math.min(k.length - q.length, 99),
+        );
       } else if (q.length >= 3 && k.includes(q)) {
         best = Math.min(best, 1000);
       }

@@ -3,6 +3,7 @@ import {
   Voicing,
   baseFretOf,
   deriveBarres,
+  isPassingSlashChord,
   powerChordVoicings,
   soundingMidi,
   validateNotes,
@@ -121,6 +122,44 @@ describe('chord-theory', () => {
           bass: 6,
         }),
       ).toContain('lowest note is not the named bass');
+    });
+  });
+
+  describe('slash chords', () => {
+    it('need a chord tone in the bass', () => {
+      // E/G: a G♮ under the G♯ of E major
+      expect(
+        validateNotes(v('322100', '423100'), {
+          root: 4,
+          type: 'major',
+          bass: 7,
+        }),
+      ).toContain('the bass is not a chord tone');
+      // E/G♯ is fine
+      expect(
+        validateNotes(v('422100', '423100'), {
+          root: 4,
+          type: 'major',
+          bass: 8,
+        }),
+      ).toEqual([]);
+    });
+
+    it('except the classic passing chords (G/F♯, Am/G, …)', () => {
+      expect(
+        isPassingSlashChord({ root: 7, type: 'major', bass: 6 }),
+      ).toBeTrue();
+      expect(
+        isPassingSlashChord({ root: 4, type: 'major', bass: 7 }),
+      ).toBeFalse();
+      // G/F♯: 2x0003
+      expect(
+        validateNotes(v('2x0003', '100002'), {
+          root: 7,
+          type: 'major',
+          bass: 6,
+        }),
+      ).toEqual([]);
     });
   });
 

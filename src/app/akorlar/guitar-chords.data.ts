@@ -195,17 +195,6 @@ export const GUITAR_CHORD_DATA: readonly RawChord[] = [
   {
     root: 0,
     type: 'major',
-    bass: 5,
-    bassName: 'F',
-    voicings: [
-      ['x,x,3,0,1,0', '003010'],
-      ['1,3,2,0,1,0', '143020'],
-      ['x,x,3,5,5,3', '001342'],
-    ],
-  },
-  {
-    root: 0,
-    type: 'major',
     bass: 7,
     bassName: 'G',
     voicings: [
@@ -591,28 +580,6 @@ export const GUITAR_CHORD_DATA: readonly RawChord[] = [
     ],
   },
   {
-    root: 2,
-    type: 'major',
-    bass: 10,
-    bassName: 'Bb',
-    voicings: [
-      ['x,1,0,2,3,2', '010243'],
-      ['x,1,4,2,3,2', '014232'],
-      ['6,5,7,7,7,x', '213330'],
-    ],
-  },
-  {
-    root: 2,
-    type: 'major',
-    bass: 11,
-    bassName: 'B',
-    voicings: [
-      ['x,2,0,2,3,2', '010243'],
-      ['x,2,4,2,3,2', '013121'],
-      ['x,2,4,2,3,5', '013124'],
-    ],
-  },
-  {
     root: 3,
     type: 'major',
     voicings: [
@@ -960,72 +927,6 @@ export const GUITAR_CHORD_DATA: readonly RawChord[] = [
   {
     root: 4,
     type: 'major',
-    bass: 1,
-    bassName: 'C#',
-    voicings: [
-      ['x,4,6,4,5,4', '013121'],
-      ['x,4,6,4,5,7', '013124'],
-      ['9,11,9,9,12,12', '131144'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'major',
-    bass: 2,
-    bassName: 'D',
-    voicings: [
-      ['x,x,0,1,0,0', '000100'],
-      ['x,5,2,4,5,4', '031242'],
-      ['x,5,6,4,5,4', '024131'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'major',
-    bass: 3,
-    bassName: 'D#',
-    voicings: [
-      ['x,x,1,1,0,0', '001200'],
-      ['x,6,6,4,5,4', '034121'],
-      ['11,11,9,9,12,12', '231144'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'major',
-    bass: 5,
-    bassName: 'F',
-    voicings: [
-      ['1,2,2,1,0,0', '134200'],
-      ['x,x,3,1,0,0', '003100'],
-      ['x,x,3,4,5,4', '001243'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'major',
-    bass: 6,
-    bassName: 'F#',
-    voicings: [
-      ['2,2,2,1,0,0', '234100'],
-      ['2,2,2,4,5,4', '111343'],
-      ['x,x,4,4,5,4', '001121'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'major',
-    bass: 7,
-    bassName: 'G',
-    voicings: [
-      ['3,2,2,1,0,0', '423100'],
-      ['3,2,2,4,5,4', '211343'],
-      ['x,x,5,4,5,4', '003142'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'major',
     bass: 8,
     bassName: 'G#',
     voicings: [
@@ -1049,17 +950,6 @@ export const GUITAR_CHORD_DATA: readonly RawChord[] = [
   {
     root: 4,
     type: 'minor',
-    bass: 1,
-    bassName: 'C#',
-    voicings: [
-      ['x,4,2,0,0,0', '031000'],
-      ['x,4,5,4,5,7', '012134'],
-      ['9,10,9,12,12,12', '121444'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'minor',
     bass: 2,
     bassName: 'D',
     voicings: [
@@ -1071,56 +961,12 @@ export const GUITAR_CHORD_DATA: readonly RawChord[] = [
   {
     root: 4,
     type: 'minor',
-    bass: 3,
-    bassName: 'D#',
-    voicings: [
-      ['x,x,1,0,0,0', '001000'],
-      ['x,6,5,4,5,x', '042130'],
-      ['x,6,9,9,8,x', '013420'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'minor',
-    bass: 5,
-    bassName: 'F',
-    voicings: [
-      ['1,2,2,0,0,0', '123000'],
-      ['1,2,2,0,0,3', '123004'],
-      ['x,x,3,0,0,0', '001000'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'minor',
-    bass: 6,
-    bassName: 'F#',
-    voicings: [
-      ['2,2,2,0,0,0', '123000'],
-      ['2,2,2,0,0,3', '123004'],
-      ['2,2,2,4,5,3', '111342'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'minor',
     bass: 7,
     bassName: 'G',
     voicings: [
       ['3,2,2,0,0,0', '312000'],
       ['3,2,2,0,0,3', '312004'],
       ['3,2,2,4,5,0', '211340'],
-    ],
-  },
-  {
-    root: 4,
-    type: 'minor',
-    bass: 8,
-    bassName: 'G#',
-    voicings: [
-      ['4,2,2,0,0,0', '412000'],
-      ['x,x,6,4,5,3', '004231'],
-      ['4,7,5,4,5,x', '142130'],
     ],
   },
   {
@@ -1323,45 +1169,12 @@ export const GUITAR_CHORD_DATA: readonly RawChord[] = [
   {
     root: 5,
     type: 'major',
-    bass: 2,
-    bassName: 'D',
-    voicings: [
-      ['x,x,0,2,1,1', '000211'],
-      ['x,5,7,5,6,5', '013121'],
-      ['x,5,7,5,6,8', '013124'],
-    ],
-  },
-  {
-    root: 5,
-    type: 'major',
-    bass: 3,
-    bassName: 'D#',
-    voicings: [
-      ['x,x,1,2,1,1', '001211'],
-      ['x,6,3,5,6,5', '031242'],
-      ['x,6,7,5,6,5', '024131'],
-    ],
-  },
-  {
-    root: 5,
-    type: 'major',
     bass: 4,
     bassName: 'E',
     voicings: [
       ['0,0,3,2,1,1', '003211'],
       ['x,x,2,2,1,1', '002311'],
       ['0,3,3,2,1,1', '034211'],
-    ],
-  },
-  {
-    root: 5,
-    type: 'major',
-    bass: 7,
-    bassName: 'G',
-    voicings: [
-      ['3,0,3,2,1,1', '304211'],
-      ['3,3,3,2,x,x', '234100'],
-      ['3,3,3,5,6,5', '111343'],
     ],
   },
   {
@@ -1744,17 +1557,6 @@ export const GUITAR_CHORD_DATA: readonly RawChord[] = [
       ['x,x,0,0,0,3', '000001'],
       ['x,5,5,4,3,3', '034211'],
       ['x,5,5,7,8,7', '011343'],
-    ],
-  },
-  {
-    root: 7,
-    type: 'major',
-    bass: 4,
-    bassName: 'E',
-    voicings: [
-      ['0,2,0,0,3,3', '010023'],
-      ['0,2,0,0,0,3', '010002'],
-      ['x,x,2,4,3,3', '001423'],
     ],
   },
   {
@@ -2164,28 +1966,6 @@ export const GUITAR_CHORD_DATA: readonly RawChord[] = [
   {
     root: 9,
     type: 'major',
-    bass: 5,
-    bassName: 'F',
-    voicings: [
-      ['1,0,2,2,2,0', '102340'],
-      ['1,4,2,2,2,x', '142220'],
-      ['x,x,3,2,2,0', '003120'],
-    ],
-  },
-  {
-    root: 9,
-    type: 'major',
-    bass: 6,
-    bassName: 'F#',
-    voicings: [
-      ['2,0,2,2,2,0', '102340'],
-      ['2,4,2,2,5,5', '131144'],
-      ['2,4,2,2,2,5', '131114'],
-    ],
-  },
-  {
-    root: 9,
-    type: 'major',
     bass: 7,
     bassName: 'G',
     voicings: [
@@ -2230,44 +2010,12 @@ export const GUITAR_CHORD_DATA: readonly RawChord[] = [
   {
     root: 9,
     type: 'minor',
-    bass: 5,
-    bassName: 'F',
-    voicings: [
-      ['1,0,2,2,1,0', '103420'],
-      ['x,x,3,2,1,0', '003210'],
-      ['1,3,2,2,1,x', '142310'],
-    ],
-  },
-  {
-    root: 9,
-    type: 'minor',
-    bass: 6,
-    bassName: 'F#',
-    voicings: [
-      ['2,0,2,2,1,0', '203410'],
-      ['2,3,2,5,5,5', '121444'],
-      ['x,x,4,5,5,5', '001234'],
-    ],
-  },
-  {
-    root: 9,
-    type: 'minor',
     bass: 7,
     bassName: 'G',
     voicings: [
       ['3,0,2,2,1,0', '402310'],
       ['3,3,2,5,5,5', '231444'],
       ['x,x,5,5,5,5', '001111'],
-    ],
-  },
-  {
-    root: 9,
-    type: 'minor',
-    bass: 8,
-    bassName: 'G#',
-    voicings: [
-      ['4,3,2,5,5,5', '321444'],
-      ['4,3,2,2,5,5', '321144'],
     ],
   },
   {

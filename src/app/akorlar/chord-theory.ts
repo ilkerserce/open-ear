@@ -144,6 +144,33 @@ export function deriveBarres(voicing: Voicing): Barre[] {
   return barres;
 }
 
+/**
+ * Slash chords whose bass is NOT a chord tone, kept because guitarists use them all the time as
+ * passing chords in a walking bass line (G → G/F♯ → Em). Every other slash chord must have a chord
+ * tone in the bass (D/F♯, C/G, …).
+ */
+export const PASSING_SLASH_CHORDS: readonly ChordSpec[] = [
+  { root: 2, type: 'major', bass: 0 }, // D/C
+  { root: 7, type: 'major', bass: 6 }, // G/F♯
+  { root: 7, type: 'major', bass: 5 }, // G/F
+  { root: 9, type: 'minor', bass: 7 }, // Am/G
+  { root: 9, type: 'major', bass: 7 }, // A/G
+  { root: 9, type: 'major', bass: 8 }, // A/G♯
+  { root: 4, type: 'minor', bass: 2 }, // Em/D
+  { root: 5, type: 'major', bass: 4 }, // F/E
+  { root: 0, type: 'major', bass: 11 }, // C/B
+];
+
+export function isPassingSlashChord(spec: ChordSpec): boolean {
+  return PASSING_SLASH_CHORDS.some(
+    (p) =>
+      p.root === pitchClass(spec.root) &&
+      p.type === spec.type &&
+      spec.bass !== undefined &&
+      p.bass === pitchClass(spec.bass),
+  );
+}
+
 /** Problems with the notes of `voicing` as the chord `spec`; empty when correct. */
 export function validateNotes(voicing: Voicing, spec: ChordSpec): string[] {
   const errors: string[] = [];
@@ -162,7 +189,13 @@ export function validateNotes(voicing: Voicing, spec: ChordSpec): string[] {
   const allowed = new Set([...tones.required, ...tones.optional]);
   const bassInterval =
     spec.bass === undefined ? 0 : pitchClass(spec.bass - spec.root);
-  allowed.add(bassInterval);
+  if (spec.bass !== undefined && !allowed.has(bassInterval)) {
+    if (isPassingSlashChord(spec)) {
+      allowed.add(bassInterval);
+    } else {
+      errors.push('the bass is not a chord tone');
+    }
+  }
   for (const interval of intervals) {
     if (!allowed.has(interval)) {
       errors.push(`interval ${interval} is not a chord tone`);

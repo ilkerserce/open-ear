@@ -87,6 +87,7 @@ import { diagramAriaLabel, layoutDiagram } from './chord-diagram.logic';
           <text
             class="base-fret"
             [attr.x]="l.baseFretLabelX"
+            [class.start]="l.baseFretLabelAnchor === 'start'"
             [attr.y]="l.baseFretLabelY"
             data-test="base-fret"
           >

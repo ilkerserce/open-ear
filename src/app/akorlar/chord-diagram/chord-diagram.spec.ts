@@ -165,6 +165,23 @@ describe('ChordDiagram', () => {
           .getAttribute('x'),
       );
       expect(markerX).toBe(Math.max(...normal));
+      // a base-fret label moves next to the thick string, i.e. to the right
+      const bm = findChord('Bm')!;
+      fixture.componentInstance.chord.set(bm);
+      fixture.componentInstance.voicing.set(
+        bm.voicings.find((v) => v.frets[0] === 7)!,
+      );
+      fixture.detectChanges();
+      const label = all('base-fret')[0];
+      expect(Number(label.getAttribute('x'))).toBeGreaterThan(
+        Math.max(...normal),
+      );
+      expect(label.classList).toContain('start');
+      fixture.componentInstance.mirrored.set(false);
+      fixture.detectChanges();
+      expect(Number(all('base-fret')[0].getAttribute('x'))).toBeLessThan(
+        Math.min(...normal),
+      );
     });
   });
 });

@@ -239,6 +239,15 @@ button {
   color: var(--ion-color-medium-shade, #666);
 }
 
+.passing-note {
+  margin: 6px 0 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(var(--ion-color-warning-rgb, 255, 196, 9), 0.15);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
 .diagram-wrap {
   margin: 4px 0;
   touch-action: pan-y;

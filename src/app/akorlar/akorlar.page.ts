@@ -18,6 +18,8 @@ import { ChordEntry, chordLibrary } from './chord-library';
 import {
   CHORD_TYPES,
   ChordName,
+  PASSING_CHORD_TEXT,
+  PASSING_CHORD_USES,
   ROOT_SPELLINGS,
   SLASH_CHORD_DESCRIPTION,
   chordName,
@@ -30,6 +32,7 @@ import {
   ChordTypeId,
   baseFretOf,
   deriveBarres,
+  isPassingSlashChord,
   lowestFret,
 } from './chord-theory';
 
@@ -237,11 +240,27 @@ export class AkorlarPage implements OnInit, OnDestroy {
       .map((entry) => ({ entry, name: chordName(entry) })),
   );
 
+  private readonly _allSearchResults = computed(() =>
+    searchChords(this.query(), this._library),
+  );
   readonly searchResults = computed<NamedChord[]>(() =>
-    searchChords(this.query(), this._library)
+    this._allSearchResults()
       .slice(0, MAX_SEARCH_RESULTS)
       .map((entry) => ({ entry, name: chordName(entry) })),
   );
+  readonly searchCapped = computed(
+    () => this._allSearchResults().length > MAX_SEARCH_RESULTS,
+  );
+  readonly maxSearchResults = MAX_SEARCH_RESULTS;
+  /** Passing slash chords (bass not in the chord): what they are and a typical use. */
+  readonly passingNote = computed(() => {
+    const entry = this.selected();
+    if (!isPassingSlashChord(entry.spec)) {
+      return null;
+    }
+    const use = PASSING_CHORD_USES[entry.id];
+    return use ? `${PASSING_CHORD_TEXT} Örnek: ${use}` : PASSING_CHORD_TEXT;
+  });
 
   ngOnInit(): void {
     void this._store.load();

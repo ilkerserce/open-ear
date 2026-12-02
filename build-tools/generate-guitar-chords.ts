@@ -161,6 +161,7 @@ function main() {
     overflow: 0,
     generatedPower: 0,
     extraAdded: 0,
+    droppedChords: [] as string[],
     canonicalInserted: [] as string[],
   };
 
@@ -226,7 +227,11 @@ function main() {
         }
         accepted.push(v);
       });
-      entries.push({ spec, bassName: parsed.bassName, voicings: accepted });
+      if (accepted.length) {
+        entries.push({ spec, bassName: parsed.bassName, voicings: accepted });
+      } else {
+        report.droppedChords.push(name);
+      }
     }
   }
 

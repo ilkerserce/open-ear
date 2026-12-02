@@ -186,6 +186,44 @@ describe('AkorlarPage', () => {
     expect(text('chord-subtitle')).toBe('(Re majör, basta Fa diyez)');
   });
 
+  it('passing slash chords explain themselves', async () => {
+    await setUp();
+    page.select('G/F#');
+    fixture.detectChanges();
+    expect(text('passing-note')).toContain('Geçiş akoru');
+    expect(text('passing-note')).toContain('G → G/F♯ → Em');
+    page.select('D/F#');
+    fixture.detectChanges();
+    expect(q('passing-note')).toBeNull();
+  });
+
+  it('the searchbar has a Turkish label and says when results are cut', async () => {
+    await setUp();
+    expect(q('search')!.getAttribute('aria-label')).toBe('Akor ara');
+    page.onSearch(
+      new CustomEvent('ionInput', { detail: { value: 'sol diyez' } }),
+    );
+    fixture.detectChanges();
+    expect(q('search-capped')).toBeNull();
+    page.onSearch(new CustomEvent('ionInput', { detail: { value: 'sol' } }));
+    fixture.detectChanges();
+    expect(qa('search-result').length).toBe(30);
+    expect(text('search-capped')).toBe(
+      'İlk 30 sonuç gösteriliyor; aramayı daraltabilirsin.',
+    );
+  });
+
+  it('the help text follows the left-handed view', async () => {
+    await setUp();
+    expect(text('how-to-read')).toContain('Soldaki en kalın tel');
+    page.setLeftHanded(
+      new CustomEvent('ionChange', { detail: { checked: true } }),
+    );
+    fixture.detectChanges();
+    expect(text('how-to-read')).toContain('Sağdaki en kalın tel');
+    expect(text('how-to-read')).toContain('Sağda “5. perde”');
+  });
+
   it('"Dinle" strums the shown voicing low to high; "Tek tek çal" plays it slowly', async () => {
     await setUp();
     expect(synths.length).toBe(0); // no audio before a tap

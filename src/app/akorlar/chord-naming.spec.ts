@@ -49,7 +49,7 @@ describe('chord-naming', () => {
     it('slash chords: "D/F♯ (Re majör, basta Fa diyez)"', () => {
       expect(name('D/F#').full).toBe('D/F♯ (Re majör, basta Fa diyez)');
       expect(name('Am/G').full).toBe('Am/G (La minör, basta Sol)');
-      expect(name('D/Bb').full).toBe('D/B♭ (Re majör, basta Si bemol)');
+      expect(name('A/G#').full).toBe('A/G♯ (La majör, basta Sol diyez)');
     });
   });
 
@@ -78,8 +78,8 @@ describe('chord-naming', () => {
       expect(spellingTurkish(spellNoteInChord(6, findChord('D/F#')!))).toBe(
         'Fa diyez',
       );
-      expect(spellingTurkish(spellNoteInChord(10, findChord('D/Bb')!))).toBe(
-        'Si bemol',
+      expect(spellingTurkish(spellNoteInChord(1, findChord('A/C#')!))).toBe(
+        'Do diyez',
       );
     });
   });
@@ -129,6 +129,24 @@ describe('chord-naming', () => {
       expect(first('g#m7')).toBe('G#m7');
       expect(first('Bm7b5')).toBe('Bm7b5');
       expect(first('bm7♭5')).toBe('Bm7b5');
+    });
+
+    it('understands Turkish note names with # / ♯ / b', () => {
+      expect(first('Fa#')).toBe('F#');
+      expect(first('Do#')).toBe('C#');
+      expect(first('Sol#')).toBe('G#');
+      expect(first('Sol♯')).toBe('G#');
+      expect(first('La#')).toBe('Bb');
+      expect(first('Re#')).toBe('Eb');
+      expect(first('Solb')).toBe('F#');
+      expect(first('Lab')).toBe('G#');
+      expect(first('Sib')).toBe('Bb');
+      expect(first('Mib')).toBe('Eb');
+      expect(first('Reb')).toBe('C#');
+      expect(first('sol#m')).toBe('G#m');
+      expect(first('fa#7')).toBe('F#7');
+      expect(first('sibm')).toBe('Bbm');
+      expect(first('re/fa#')).toBe('D/F#');
     });
 
     it('"sol diyez" lists the G♯ chords', () => {

@@ -2,9 +2,11 @@ import { ChordEntry, chordLibrary, findChord } from './chord-library';
 import { chordName } from './chord-naming';
 import {
   CHORD_TYPE_IDS,
+  CHORD_TYPE_TONES,
   MUTED,
   Voicing,
   deriveBarres,
+  isPassingSlashChord,
   lowestFret,
   validateNotes,
   validatePlayability,
@@ -29,7 +31,7 @@ describe('guitar chord data', () => {
   );
 
   it('ships a substantial set of voicings', () => {
-    expect(all.length).toBeGreaterThan(900);
+    expect(all.length).toBeGreaterThan(800);
   });
 
   it('every shipped voicing has the right notes (only chord tones, all required tones, root or named bass lowest)', () => {
@@ -86,9 +88,57 @@ describe('guitar chord data', () => {
       expect(entry).withContext(id).toBeDefined();
       expect(entry!.voicings.length).withContext(id).toBeGreaterThanOrEqual(2);
     }
-    expect(
-      library.filter((e) => e.spec.bass !== undefined).length,
-    ).toBeGreaterThan(40);
+    expect(library.filter((e) => e.spec.bass !== undefined).length).toBe(25);
+  });
+
+  it('slash chords have a chord tone in the bass, or are classic passing chords', () => {
+    for (const entry of library.filter((e) => e.spec.bass !== undefined)) {
+      const interval = (entry.spec.bass! - entry.spec.root + 12) % 12;
+      const tones = CHORD_TYPE_TONES[entry.spec.type];
+      const chordTone = [...tones.required, ...tones.optional].includes(
+        interval,
+      );
+      expect(chordTone || isPassingSlashChord(entry.spec))
+        .withContext(entry.id)
+        .toBeTrue();
+    }
+    for (const id of [
+      'D/C',
+      'G/F#',
+      'G/F',
+      'Am/G',
+      'A/G',
+      'A/G#',
+      'Em/D',
+      'F/E',
+    ]) {
+      expect(findChord(id)).withContext(id).toBeDefined();
+    }
+  });
+
+  it('misleading slash chords are not shipped', () => {
+    const dropped = [
+      'E/G',
+      'Em/G#',
+      'E/F',
+      'E/F#',
+      'E/D#',
+      'Em/F',
+      'Em/F#',
+      'Em/D#',
+      'Em/C#',
+      'C/F',
+      'E/C#',
+      'D/Bb',
+      'D/B',
+      'A/F',
+      'F/G',
+      'F/D',
+      'G/E',
+    ];
+    for (const id of dropped) {
+      expect(findChord(id)).withContext(id).toBeUndefined();
+    }
   });
 
   it('has unique ids and no duplicate voicings within a chord', () => {

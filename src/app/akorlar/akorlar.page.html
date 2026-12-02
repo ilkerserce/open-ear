@@ -23,6 +23,7 @@
 
     <ion-searchbar
       class="search"
+      aria-label="Akor ara"
       placeholder="Akor ara: G#, sol diyez, Am, D/F#…"
       inputmode="search"
       [debounce]="150"
@@ -47,6 +48,10 @@
       <p class="hint" data-test="no-results">
         Bu adla bir akor bulunamadı. Örnekler: “G#”, “sol diyez”, “Am”, “La
         minör”, “sol7”, “D/F#”.
+      </p>
+      } @if (searchCapped()) {
+      <p class="hint small" data-test="search-capped">
+        İlk {{ maxSearchResults }} sonuç gösteriliyor; aramayı daraltabilirsin.
       </p>
       }
     </section>
@@ -166,6 +171,9 @@
           <strong>{{ typeInfo().turkish }}:</strong>
           {{ typeInfo().description }} }
         </p>
+        @if (passingNote(); as note) {
+        <p class="passing-note" data-test="passing-note">{{ note }}</p>
+        }
 
         <div
           class="diagram-wrap"
@@ -253,13 +261,16 @@
           Gitarı karşından, sapı yukarı bakacak şekilde görüyormuş gibi düşün.
         </li>
         <li>
-          <strong>Dikey çizgiler teller.</strong> Soldaki en kalın tel (pes Mi),
-          sağdaki en ince tel (tiz Mi).
+          <strong>Dikey çizgiler teller.</strong>
+          @if (mirrored()) { Sağdaki en kalın tel (pes Mi), soldaki en ince tel
+          (tiz Mi). } @else { Soldaki en kalın tel (pes Mi), sağdaki en ince tel
+          (tiz Mi). }
         </li>
         <li>
           <strong>Yatay çizgiler perdeler.</strong> En üstteki kalın çizgi
-          gitarın başı (eşik). Solda “5. perde” gibi bir yazı varsa diyagram o
-          perdeden başlar (en üst sıra 5. perde olur).
+          gitarın başı (eşik). {{ mirrored() ? 'Sağda' : 'Solda' }} “5. perde”
+          gibi bir yazı varsa diyagram o perdeden başlar (en üst sıra 5. perde
+          olur).
         </li>
         <li>
           <strong>Noktalardaki sayılar hangi parmak:</strong> 1 işaret, 2 orta,

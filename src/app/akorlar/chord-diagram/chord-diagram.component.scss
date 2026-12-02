@@ -88,6 +88,10 @@ text {
 .base-fret {
   text-anchor: end;
 
+  &.start {
+    text-anchor: start;
+  }
+
   .number {
     font-size: 15px;
     font-weight: 700;
