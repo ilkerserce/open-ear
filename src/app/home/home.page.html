@@ -55,6 +55,23 @@
         yakın olduğunu anında anlarsın. Mikrofon kullanır.
       </ion-card-content>
     </ion-card>
+    <ion-card
+      class="akort-entry"
+      button
+      data-test="akorlar-entry"
+      [routerLink]="'/akorlar'"
+    >
+      <ion-card-header>
+        <ion-card-title>
+          <ion-icon name="musical-notes-outline" aria-hidden="true"></ion-icon>
+          Gitar Akorları
+        </ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        Gitar akorlarının nasıl basıldığını gör ve dinle: G (Sol majör), Am (La
+        minör) gibi. Yeni başlayanlar için ilk akorlar da burada.
+      </ion-card-content>
+    </ion-card>
     <ion-item [routerLink]="'/ilerleme'" detail="true" lines="full">
       <ion-icon
         slot="start"

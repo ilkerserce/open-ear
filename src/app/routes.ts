@@ -15,6 +15,10 @@ export const routes: Routes = [
     loadChildren: () => import('./akort/routes').then((m) => m.routes),
   },
   {
+    path: 'akorlar',
+    loadChildren: () => import('./akorlar/routes').then((m) => m.routes),
+  },
+  {
     path: 'ses-egitimi',
     loadChildren: () => import('./ses-egitimi/routes').then((m) => m.routes),
   },

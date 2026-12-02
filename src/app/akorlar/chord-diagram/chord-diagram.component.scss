@@ -1,0 +1,100 @@
+:host {
+  display: block;
+  --diagram-ink: var(--ion-text-color, #000);
+  --diagram-paper: var(--ion-background-color, #fff);
+  --diagram-root: var(--ion-color-primary, #9955ff);
+  --diagram-root-contrast: var(--ion-color-primary-contrast, #fff);
+}
+
+svg {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  margin: 0 auto;
+  font-family: inherit;
+}
+
+text {
+  text-anchor: middle;
+  fill: var(--diagram-ink);
+}
+
+.fret {
+  stroke: var(--diagram-ink);
+  stroke-width: 1.2;
+  opacity: 0.55;
+
+  &.nut {
+    stroke-width: 6;
+    opacity: 1;
+    stroke-linecap: round;
+  }
+}
+
+.string {
+  stroke: var(--diagram-ink);
+  opacity: 0.8;
+}
+
+.marker {
+  font-size: 17px;
+  font-weight: 700;
+
+  &.muted {
+    fill: var(--ion-color-danger, #c5000f);
+  }
+}
+
+.dot,
+.barre {
+  fill: var(--diagram-ink);
+}
+
+.dot.root {
+  fill: var(--diagram-root);
+}
+
+.finger {
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--diagram-paper);
+}
+
+.dot.root + .finger {
+  fill: var(--diagram-root-contrast);
+}
+
+.note {
+  font-size: 11px;
+  fill: var(--ion-color-medium-shade, #666);
+
+  &.root {
+    font-weight: 700;
+    fill: var(--diagram-root);
+  }
+}
+
+.string-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.string-letter {
+  font-size: 10px;
+  fill: var(--ion-color-medium, #888);
+}
+
+.base-fret {
+  text-anchor: end;
+
+  .number {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .word {
+    font-size: 10px;
+    font-weight: 600;
+  }
+}
